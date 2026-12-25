@@ -8,6 +8,7 @@
   "scripts": {
     "build": "turbo run build",
     "build:packages": "turbo run build --filter=./packages/*",
+    "build:mobile-preview": "turbo run build:web --filter=./apps/*-mobile",
     "dev": "turbo run dev --parallel",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

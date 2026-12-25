@@ -10,3 +10,12 @@ onlyBuiltDependencies:
   - sharp
   - esbuild
   - unrs-resolver
+
+# One React in the whole repository. Expo pins the exact version that its React Native release was built with,
+# and packages/auth is shared by the web and mobile apps: two copies of React would break its hooks.
+overrides:
+  react: 19.3.0
+  react-dom: 19.3.0
+  # Peers that pnpm installs on its own. They must match Expo SDK 58 (see expo/bundledNativeModules.json).
+  react-native-worklets: 0.13.3
+  '@react-native/metro-config': 0.88.2

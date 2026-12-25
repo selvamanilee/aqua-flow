@@ -19,3 +19,4 @@ test-results/
 apps/api/src/generated/
 next-env.d.ts
 expo-env.d.ts
+dist-web/

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { addDays, todayIn } from '@aquaflow/shared';
 import { SAMPLE_PNG } from '../src/seed/world';
 import { business, customer, fails, filter, Harness, start, unique } from './harness';
@@ -61,6 +62,22 @@ describe('Workflow 3: RO installation', () => {
     await fails(tech.actor.post(`work-orders/${wo.id}/complete`, { otp: '000000', signedByName: 'X', completionNotes: 'Done' }), 'PHOTO_REQUIRED');
     for (const kind of ['BEFORE', 'AFTER']) { const f = await tech.actor.upload('SERVICE_PHOTO', SAMPLE_PNG, 'p.png'); await tech.actor.post(`service-tickets/${ticketId}/photos`, { fileId: f.id, kind }); }
     await fails(tech.actor.post(`work-orders/${wo.id}/complete`, { otp: '000000', signedByName: 'X', completionNotes: 'Done' }), 'CODE_WRONG');
+  });
+  it('lets a technician look up parts and replay a visit that was recorded without a network', async () => {
+    const c = await customer(h); const b = await h.world.book(c, install.id, addDays(todayIn(), 4));
+    const ticketId = (await c.actor.get(`service-bookings/${b.id}`)).serviceTicket.id;
+    if (b.status === 'REQUESTED') await ro.owner.post(`service-bookings/${b.id}/confirm`);
+    const a = await ro.owner.post('service-assignments', { ticketId, technicianId: tech.id });
+    const parts = await tech.actor.get(`service-tickets/${ticketId}/parts`);
+    expect(parts.data[0]).toMatchObject({ id: ro.products[0].variantId, unitPrice: expect.stringMatching(/^\d+\.\d\d$/), available: expect.any(Number) });
+    const stranger = await h.world.technician(ro.owner, 'Tech Three', unique().phone);
+    await fails(stranger.actor.get(`service-tickets/${ticketId}/parts`), 404);
+    // The phone names the visit and the work order itself, so that the next queued steps can refer to them.
+    const [visitId, workId] = [randomUUID(), randomUUID()];
+    for (let i = 0; i < 2; i++) expect((await tech.actor.post('service-visits', { id: visitId, assignmentId: a.id })).id).toBe(visitId);
+    await tech.actor.post(`service-visits/${visitId}/diagnosis`, { findings: 'Ready to fit', recommendation: 'Fit the unit' });
+    for (let i = 0; i < 2; i++) expect((await tech.actor.post('work-orders', { id: workId, ticketId })).id).toBe(workId);
+    await fails(tech.actor.post('service-visits', { id: visitId, assignmentId: randomUUID() }), 404);
   });
   it('keeps an unverified technician away from work', async () => {
     const t = await ro.owner.post('technicians', { fullName: 'New Tech', phone: unique().phone, skills: [{ serviceType: 'INSTALLATION' }], serviceAreas: ['600017'] });

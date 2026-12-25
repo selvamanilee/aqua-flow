@@ -31,6 +31,10 @@ export class UserCache {
   /** Drop every key that starts with `prefix`, e.g. "/orders" after placing an order. */
   invalidate(prefix: string): Promise<void> { return this.store.deletePrefix(this.ns + prefix); }
   clear(): Promise<void> { return this.store.deletePrefix(this.ns); }
-  /** Logout: remove cache, drafts and queue of this user across all of their tenants. */
-  static async purgeUser(store: KeyValueStore, userId: string): Promise<void> { await store.deletePrefix(`u:${encodeURIComponent(userId)}:`); }
+  /** Logout: remove cache, drafts and queue of this user across all of their tenants. `keepQueue` spares work that was not sent yet. */
+  static async purgeUser(store: KeyValueStore, userId: string, options: { keepQueue?: boolean } = {}): Promise<void> {
+    const mine = `u:${encodeURIComponent(userId)}:`;
+    if (!options.keepQueue) return store.deletePrefix(mine);
+    for (const [key] of await store.entries(mine)) if (!/^u:[^:]*:t:[^:]*:q:/.test(key)) await store.delete(key);
+  }
 }

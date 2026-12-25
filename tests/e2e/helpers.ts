@@ -1,7 +1,7 @@
 import { Browser, expect, Locator, Page } from '@playwright/test';
 
 export const PASSWORD = 'Demo-water-2026';
-export const APP = { customer: 'http://localhost:3000', admin: 'http://localhost:3001', vendor: 'http://localhost:3002', service: 'http://localhost:3003', distribution: 'http://localhost:3004' } as const;
+export const APP = { customer: 'http://localhost:3000', admin: 'http://localhost:3001', vendor: 'http://localhost:3002', service: 'http://localhost:3003', distribution: 'http://localhost:3004', rider: 'http://localhost:3005', technician: 'http://localhost:3006' } as const;
 const API = 'http://localhost:4000/api/v1';
 export const mail = (name: string): string => `${name}@aquaflow.example`;
 export const PNG = { name: 'scan.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC', 'base64') };

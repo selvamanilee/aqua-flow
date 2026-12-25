@@ -140,7 +140,7 @@ export class DeliveriesController {
   async earnings() {
     const p = await this.deliveries.me();
     const [entries, payouts] = await Promise.all([this.db.deliveryPartnerLedger.findMany({ where: { deliveryPartnerId: p.id }, orderBy: { createdAt: 'desc' }, take: 50 }), this.db.deliveryPartnerPayout.findMany({ where: { deliveryPartnerId: p.id }, orderBy: { createdAt: 'desc' }, take: 20 })]);
-    return { balance: p.ledgerBalance, deliveriesCompleted: p.deliveriesCompleted, bankLast4: p.accountLast4, bankVerified: !!p.bankVerifiedAt, entries, payouts };
+    return { id: p.id, balance: p.ledgerBalance, minPayout: p.minPayout, deliveriesCompleted: p.deliveriesCompleted, bankLast4: p.accountLast4, bankVerified: !!p.bankVerifiedAt, entries, payouts };
   }
   @Get(':id') @Route({ summary: 'One delivery', can: ['deliveries.read', 'deliveries.execute'], returns: 'DeliveryAssignment' })
   async one(@Param('id', ParseUUIDPipe) id: string) {

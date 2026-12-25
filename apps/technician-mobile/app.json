@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "AquaFlow Technician",
+    "slug": "aquaflow-technician",
+    "scheme": "aquaflow-technician",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": { "bundleIdentifier": "com.aquaflow.technician", "supportsTablet": true },
+    "android": { "package": "com.aquaflow.technician", "allowBackup": false, "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#123f47" }, "blockedPermissions": ["android.permission.RECORD_AUDIO"] },
+    "web": { "bundler": "metro", "output": "single", "favicon": "./assets/icon.png" },
+    "plugins": [
+      ["expo-router", { "asyncRoutes": false }],
+      "expo-font",
+      "expo-secure-store",
+      "expo-system-ui",
+      ["expo-splash-screen", { "backgroundColor": "#123f47", "image": "./assets/splash.png", "imageWidth": 180 }],
+      ["expo-sqlite", { "useSQLCipher": true }],
+      ["expo-location", { "locationWhenInUsePermission": "Your position is saved when you arrive at a customer, as proof of the visit." }],
+      ["expo-image-picker", { "cameraPermission": "Take pictures of the unit before and after your work.", "photosPermission": "Take pictures of the unit before and after your work.", "microphonePermission": false }]
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}

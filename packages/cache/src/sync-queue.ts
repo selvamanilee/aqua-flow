@@ -5,7 +5,10 @@ export type SyncStatus = 'PENDING' | 'SYNCING' | 'CONFLICT' | 'FAILED';
 export interface SyncAction {
   id: string; label: string; method: 'POST' | 'PATCH' | 'PUT' | 'DELETE'; path: string; body?: unknown; idempotencyKey: string;
   createdAt: number; attempts: number; nextAttemptAt: number; status: SyncStatus; lastError?: string;
+  /** A picture that is uploaded first; the id of the stored file then goes into `body[field]`. */
+  attachment?: SyncAttachment;
 }
+export interface SyncAttachment { uri: string; name: string; type: string; purpose: string; field: string }
 export interface SyncResponse { status: number; message?: string; body?: unknown }
 export type SyncSender = (action: SyncAction) => Promise<SyncResponse>;
 export interface FlushResult { synced: SyncAction[]; conflicts: SyncAction[]; remaining: number }
@@ -13,7 +16,7 @@ export interface FlushResult { synced: SyncAction[]; conflicts: SyncAction[]; re
 /** Only these operations may be queued offline. Orders, payments and payouts always need a live server answer. */
 export const OFFLINE_ALLOWED: RegExp[] = [
   /^\/carts\//, /^\/users\/me$/, /^\/customers\/me\/addresses/, /^\/customers\/me\/wishlist/, /^\/deliveries\/[^/]+\/(accept|start|complete|fail|tracking)$/,
-  /^\/service-assignments\/[^/]+\/(accept|decline)$/, /^\/service-visits\//, /^\/work-orders\/[^/]+\/(parts|photos|complete)$/, /^\/support\//, /^\/notifications\//,
+  /^\/service-assignments\/[^/]+\/(accept|decline)$/, /^\/service-visits(\/[^/]+\/diagnosis)?$/, /^\/service-tickets\/[^/]+\/photos$/, /^\/work-orders(\/[^/]+\/(parts|complete))?$/, /^\/support\//, /^\/notifications\//,
 ];
 export const isOfflineAllowed = (path: string): boolean => OFFLINE_ALLOWED.some((r) => r.test(path));
 
@@ -32,11 +35,11 @@ export class SyncQueue {
     this.ns = namespaceOf(identity) + 'q:';
   }
 
-  async enqueue(input: Pick<SyncAction, 'label' | 'method' | 'path' | 'body'> & { idempotencyKey?: string }): Promise<SyncAction> {
+  async enqueue(input: Pick<SyncAction, 'label' | 'method' | 'path' | 'body' | 'attachment'> & { idempotencyKey?: string }): Promise<SyncAction> {
     if (!isOfflineAllowed(input.path)) throw new Error(`"${input.label}" needs an internet connection`);
     this.lastSequence = Math.max(this.now(), this.lastSequence + 1);
     const action: SyncAction = {
-      id: `${String(this.lastSequence).padStart(15, '0')}-${uuid().slice(0, 8)}`, label: input.label, method: input.method, path: input.path, body: input.body,
+      id: `${String(this.lastSequence).padStart(15, '0')}-${uuid().slice(0, 8)}`, label: input.label, method: input.method, path: input.path, body: input.body, ...(input.attachment && { attachment: input.attachment }),
       idempotencyKey: input.idempotencyKey ?? uuid(), createdAt: this.now(), attempts: 0, nextAttemptAt: 0, status: 'PENDING',
     };
     await this.save(action);
@@ -48,26 +51,27 @@ export class SyncQueue {
     const action = await this.store.get<SyncAction>(this.ns + id);
     if (action) await this.save({ ...action, status: 'PENDING', attempts: 0, nextAttemptAt: 0, lastError: undefined });
   }
-  /** Concurrent callers share one flush, so an action is never sent twice in parallel. */
-  flush(send: SyncSender): Promise<FlushResult> { return (this.flushing ??= this.run(send).finally(() => { this.flushing = null; })); }
+  /** Concurrent callers share one flush, so an action is never sent twice in parallel. `now` skips the waiting time, e.g. when the network just came back. */
+  flush(send: SyncSender, options: { now?: boolean } = {}): Promise<FlushResult> { return (this.flushing ??= this.run(send, !!options.now).finally(() => { this.flushing = null; })); }
 
-  private async run(send: SyncSender): Promise<FlushResult> {
+  private async run(send: SyncSender, now: boolean): Promise<FlushResult> {
     const synced: SyncAction[] = [];
     const conflicts: SyncAction[] = [];
     for (const action of await this.list()) {
       if (action.status === 'CONFLICT' || action.status === 'FAILED') continue;
-      if (action.nextAttemptAt > this.now()) break;
+      if (!now && action.nextAttemptAt > this.now()) break;
       await this.save({ ...action, status: 'SYNCING' });
       let response: SyncResponse;
       try { response = await send(action); } catch (error) { response = { status: 0, message: error instanceof Error ? error.message : 'Network unavailable' }; }
       if (response.status >= 200 && response.status < 300) { await this.discard(action.id); synced.push(action); continue; }
-      const attempts = action.attempts + 1;
+      // Having no network says nothing about the action. Only answers from the server count, so a day without signal loses nothing.
+      const attempts = action.attempts + (response.status === 0 ? 0 : 1);
       const transient = response.status === 0 || response.status === 401 || response.status === 408 || response.status === 429 || response.status >= 500;
       if (!transient) {
         const conflict: SyncAction = { ...action, attempts, status: 'CONFLICT', lastError: response.message ?? `Rejected (${response.status})` };
         await this.save(conflict); conflicts.push(conflict); continue;
       }
-      await this.save({ ...action, attempts, status: attempts >= this.maxAttempts ? 'FAILED' : 'PENDING', nextAttemptAt: this.now() + Math.min(300_000, 2_000 * 2 ** (attempts - 1)), lastError: response.message ?? 'Server unavailable' });
+      await this.save({ ...action, attempts, status: attempts >= this.maxAttempts ? 'FAILED' : 'PENDING', nextAttemptAt: this.now() + Math.min(300_000, 2_000 * 2 ** Math.max(0, attempts - 1)), lastError: response.message ?? 'Server unavailable' });
       break; // keep order: later actions may depend on this one
     }
     return { synced, conflicts, remaining: (await this.list()).length };

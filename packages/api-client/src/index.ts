@@ -8,6 +8,8 @@ export class ApiError extends Error {
 }
 /** Refresh tokens live in an HttpOnly cookie on the web and in secure storage on mobile; access tokens stay in memory. */
 export interface TokenStore { getRefreshToken(): Promise<string | null>; setRefreshToken(token: string | null): Promise<void> }
+/** A file on a phone. Expo's fetch reads its bytes; it refuses the older `{ uri }` form of React Native. */
+export interface NativeFile { readonly name: string; readonly type: string; bytes(): Promise<Uint8Array> }
 export interface ClientOptions { baseUrl: string; scope: ApiScope; tokenStore?: TokenStore; fetch?: typeof fetch; timeoutMs?: number; onSessionExpired?: () => void }
 export type Query = Record<string, string | number | boolean | null | undefined>;
 export interface RequestOptions { query?: Query; body?: unknown; idempotencyKey?: string; signal?: AbortSignal; anonymous?: boolean; headers?: Record<string, string> }
@@ -61,15 +63,15 @@ export class AquaClient {
   }
 
   /** Uploads through the API's file endpoint and returns the stored file reference. */
-  async upload(file: Blob | { uri: string; name: string; type: string }, purpose: string, name?: string): Promise<{ id: string; key: string; fileName: string }> {
+  async upload(file: Blob | NativeFile, purpose: string, name?: string, idempotencyKey?: string): Promise<{ id: string; key: string; fileName: string }> {
     const form = new FormData();
     form.append('purpose', purpose);
     if (file instanceof Blob) form.append('file', file, name ?? 'upload'); else form.append('file', file as unknown as Blob);
-    return this.request('POST', '/files', { body: form });
+    return this.request('POST', '/files', { body: form, idempotencyKey });
   }
 
-  async login(identifier: string, password: string): Promise<SessionInfo> { this.accept(await this.request<AuthTokens>('POST', '/auth/login', { body: { identifier, password }, anonymous: true })); return this.session(); }
-  async register(input: { fullName: string; email?: string; phone?: string; password: string; asCustomer?: boolean }): Promise<SessionInfo> { this.accept(await this.request<AuthTokens>('POST', '/auth/register', { body: input, anonymous: true })); return this.session(); }
+  async login(identifier: string, password: string): Promise<SessionInfo> { await this.accept(await this.request<AuthTokens>('POST', '/auth/login', { body: { identifier, password }, anonymous: true })); return this.session(); }
+  async register(input: { fullName: string; email?: string; phone?: string; password: string; asCustomer?: boolean }): Promise<SessionInfo> { await this.accept(await this.request<AuthTokens>('POST', '/auth/register', { body: input, anonymous: true })); return this.session(); }
   session(): Promise<SessionInfo> { return this.get<SessionInfo>('/auth/me'); }
   /** Restores a session from the stored refresh token. */
   async restore(): Promise<SessionInfo | null> { return (await this.refresh()) ? this.session() : null; }
@@ -80,9 +82,10 @@ export class AquaClient {
   getAccessToken(): string | null { return this.accessToken; }
 
   private async reset(): Promise<void> { this.accessToken = null; this.expiresAt = 0; this.tenantId = null; await this.options.tokenStore?.setRefreshToken(null); }
-  private accept(tokens: AuthTokens): void {
+  /** The old refresh token is already spent, so the new one must be stored before anything else happens. */
+  private async accept(tokens: AuthTokens): Promise<void> {
     this.accessToken = tokens.accessToken; this.expiresAt = Date.now() + tokens.expiresIn * 1000;
-    void this.options.tokenStore?.setRefreshToken(tokens.refreshToken);
+    await this.options.tokenStore?.setRefreshToken(tokens.refreshToken);
   }
   /** Single-flight: refresh tokens rotate, so two parallel refreshes would look like token theft. */
   private refresh(): Promise<boolean> {
@@ -90,7 +93,7 @@ export class AquaClient {
       const refreshToken = this.options.tokenStore ? await this.options.tokenStore.getRefreshToken() : undefined;
       if (this.options.tokenStore && !refreshToken) return false;
       const response = await this.send('POST', '/auth/refresh', { body: { refreshToken: refreshToken ?? undefined }, anonymous: true });
-      if (response.ok) { this.accept((await response.json()) as AuthTokens); return true; }
+      if (response.ok) { await this.accept((await response.json()) as AuthTokens); return true; }
       if (response.status === 401) { const had = this.accessToken !== null; await this.reset(); if (had) this.options.onSessionExpired?.(); return false; }
       // A busy or failing server says nothing about the session. Only a 401 may end it.
       throw new ApiError(response.status, 'SESSION_UNAVAILABLE', 'The server could not confirm your session. Try again in a moment.');

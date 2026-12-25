@@ -1,6 +1,6 @@
 import { Controller, Get, Injectable, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { addDays, addMonths, assertTransition, fromMinor, percentOf, priceExclusive, todayIn, toMinor } from '@aquaflow/shared';
+import { addDays, addMonths, assertTransition, fromMinor, percentOf, priceExclusive, selectPrice, taxIncluded, todayIn, toMinor } from '@aquaflow/shared';
 import type { SERVICE_TYPES } from '@aquaflow/types';
 import * as v from '@aquaflow/validation';
 import { AuditService } from '../core/audit.service';
@@ -181,7 +181,7 @@ export class ServiceJobService {
       await this.setTicket(tx, t, 'ON_SITE');
       if (assignment.status === 'ASSIGNED') await tx.serviceAssignment.update({ where: { id: a.id }, data: { status: 'ACCEPTED' } });
       await this.setBooking(tx, t.booking, 'IN_PROGRESS', {}, `${tech.fullName} has arrived`);
-      return tx.serviceVisit.create({ data: { tenantId: t.tenantId, ticketId: t.id, assignmentId: a.id, technicianId: tech.id, startedAt: new Date(), latitude: b.latitude, longitude: b.longitude } });
+      return tx.serviceVisit.create({ data: { id: b.id, tenantId: t.tenantId, ticketId: t.id, assignmentId: a.id, technicianId: tech.id, startedAt: new Date(), latitude: b.latitude, longitude: b.longitude } });
     });
   }
   diagnose(visitId: string, b: In<typeof v.diagnosis>) {
@@ -239,7 +239,7 @@ export class ServiceJobService {
   }
 
   // Work order ------------------------------------------------------------------------------------------------------------
-  startWork(ticketId: string) {
+  startWork({ ticketId, id }: In<typeof v.workOrderStart>) {
     return inTx(this.db, async (tx) => {
       const { t, tech } = await this.myJob(tx, ticketId);
       const running = await tx.serviceWorkOrder.findFirst({ where: { ticketId, status: 'IN_PROGRESS' }, include: { serviceWorkOrderItems: true } });
@@ -252,7 +252,7 @@ export class ServiceJobService {
       const items = q ? q.serviceQuotationItems.map((i) => ({ kind: i.kind, description: i.description, quantity: i.quantity, unitPrice: i.unitPrice, gstRate: i.gstRate })) : [{ kind: 'LABOUR' as const, description: covered ? `${sp.name} (covered)` : sp.name, quantity: 1, unitPrice: covered ? new Prisma.Decimal(0) : sp.basePrice, gstRate: sp.gstRate }];
       const p = priceExclusive(items);
       const sum = (part: boolean) => fromMinor(items.reduce((a, i, n) => a + ((i.kind === 'PART') === part ? toMinor(p.lines[n].taxable) : 0), 0));
-      return tx.serviceWorkOrder.create({ data: { tenantId: t.tenantId, ticketId, quotationId: q?.id, technicianId: tech.id, workOrderNo: docNo('WOR'), labourTotal: sum(false), partsTotal: sum(true), taxTotal: p.tax, total: p.total, serviceWorkOrderItems: { create: items.map((i, n) => ({ ...i, taxAmount: p.lines[n].tax, lineTotal: p.lines[n].total })) } }, include: { serviceWorkOrderItems: true } });
+      return tx.serviceWorkOrder.create({ data: { id, tenantId: t.tenantId, ticketId, quotationId: q?.id, technicianId: tech.id, workOrderNo: docNo('WOR'), labourTotal: sum(false), partsTotal: sum(true), taxTotal: p.tax, total: p.total, serviceWorkOrderItems: { create: items.map((i, n) => ({ ...i, taxAmount: p.lines[n].tax, lineTotal: p.lines[n].total })) } }, include: { serviceWorkOrderItems: true } });
     });
   }
   private async myWork(tx: Tx, id: string) {
@@ -274,6 +274,19 @@ export class ServiceJobService {
       if (!warehouse) throw notFound('Warehouse');
       await this.stock.move(tx, { tenantId: t.tenantId, warehouseId: warehouse.id, variantId: b.variantId, type: 'SERVICE_USE', onHand: -b.quantity, referenceType: 'ServiceWorkOrder', referenceId: id });
       return tx.servicePartUsage.create({ data: { tenantId: t.tenantId, workOrderId: id, variantId: b.variantId, warehouseId: warehouse.id, quantity: b.quantity, serialNo: b.serialNo } });
+    });
+  }
+  /** What the technician can quote or fit on this job: the company's own parts, at its price before GST. */
+  async parts(ticketId: string, q: v.ListQuery) {
+    const tech = await this.technician();
+    found(await this.db.serviceTicket.findFirst({ where: { id: ticketId, serviceAssignments: { some: { technicianId: tech.id } } }, select: { id: true } }), 'Job');
+    return paginate(this.db.productVariant, q, {
+      where: { active: true, product: { status: 'ACTIVE', deletedAt: null, productType: { in: ['FILTER', 'SPARE_PART', 'ACCESSORY', 'RO_PURIFIER'] } } }, search: ['sku', 'name', 'product.name'], sort: ['sku'],
+      include: { product: { select: { name: true, gstRate: true } }, productPrices: true, productInventory: { select: { available: true } } },
+      map: (x) => {
+        const price = selectPrice(x.productPrices, 1, false);
+        return { id: x.id, sku: x.sku, name: x.name, productName: x.product.name, gstRate: x.product.gstRate, available: x.productInventory?.available ?? 0, unitPrice: price && fromMinor(toMinor(price.price) - taxIncluded(toMinor(price.price), x.product.gstRate)) };
+      },
     });
   }
   photo(ticketId: string, b: In<typeof v.servicePhoto>) {
@@ -421,11 +434,12 @@ export class ServiceBookingsController {
 export class ServiceJobsController {
   constructor(private readonly db: Db, private readonly jobs: ServiceJobService) {}
   private async own(): Promise<Prisma.ServiceTicketWhereInput> { return ctx().permissions.has('services.read') || ctx().permissions.has('services.manage') ? {} : { serviceAssignments: { some: { technicianId: (await this.jobs.technician()).id, status: { in: [...OPEN_ASSIGNMENT, 'COMPLETED'] } } } }; }
-  private readonly brief = { booking: { select: { id: true, bookingNo: true, status: true, scheduledDate: true, slot: true, address: true, postalCode: true, notes: true, assetDetails: true, totalAmount: true, amountPaid: true, serviceProduct: { select: { name: true, serviceType: true, durationMins: true, basePrice: true, visitCharge: true } }, customer: { select: { name: true, phone: true } } } } } as const;
+  private readonly brief = { booking: { select: { id: true, bookingNo: true, status: true, scheduledDate: true, slot: true, address: true, postalCode: true, notes: true, assetDetails: true, totalAmount: true, amountPaid: true, amcScheduleId: true, warrantyId: true, serviceProduct: { select: { name: true, serviceType: true, durationMins: true, basePrice: true, visitCharge: true, gstRate: true } }, customer: { select: { name: true, phone: true } } } } } as const;
   @Get('service-tickets') @Route({ summary: 'Tickets of my business, or the jobs assigned to me', can: ['services.read', 'services.manage', 'services.execute'], paged: true, returns: 'ServiceTicket' })
   async list(@Filter() q: v.ListQuery) { return paginate(this.db.serviceTicket, q, { where: await this.own(), search: ['ticketNo', 'booking.bookingNo', 'booking.customer.name'], filters: ['status', 'priority'], include: { ...this.brief, serviceAssignments: { orderBy: { createdAt: 'desc' }, take: 1, include: { technician: { select: { id: true, fullName: true } } } } } }); }
   @Get('service-tickets/:id') @Route({ summary: 'One ticket with visits, quotations and work', can: ['services.read', 'services.manage', 'services.execute'], returns: 'ServiceTicket' }) async one(@Param('id', ParseUUIDPipe) id: string) { return found(await this.db.serviceTicket.findFirst({ where: { id, ...(await this.own()) }, include: { ...this.brief, ...TICKET_DETAIL } }), 'Service ticket'); }
   @Get('service-tickets/:id/candidates') @Route({ summary: 'Technicians for this job, best match first', can: ['services.manage'], returns: 'Technician' }) candidates(@Param('id', ParseUUIDPipe) id: string) { return this.jobs.candidates(this.db, id); }
+  @Get('service-tickets/:id/parts') @Route({ summary: 'Parts the technician can quote or fit on this job', can: ['services.execute'], paged: true, returns: 'Part with its price before GST and the quantity in stock' }) parts(@Param('id', ParseUUIDPipe) id: string, @Filter() q: v.ListQuery) { return this.jobs.parts(id, q); }
   @Post('service-tickets/:id/photos') @Route({ summary: 'Attach a job photo', can: ['services.execute'], body: v.servicePhoto, returns: 'ServicePhoto' }) photo(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.servicePhoto>) { return this.jobs.photo(id, b); }
   @Post('service-tickets/:id/close') @Route({ summary: 'End the visit after a rejected quotation; bills the visit charge', can: ['services.execute'], body: v.visitClose, returns: 'ServiceBooking', status: 200 }) close(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.visitClose>) { return this.jobs.closeRejected(id, b.paymentCollected); }
   @Get('service-assignments') @Route({ summary: 'Assignments', can: ['services.read', 'services.manage'], paged: true, returns: 'ServiceAssignment' }) assignments(@Filter() q: v.ListQuery) { return paginate(this.db.serviceAssignment, q, { filters: ['status', 'technicianId'], sort: ['scheduledDate'], dateField: 'scheduledDate', include: { technician: { select: { fullName: true } }, ticket: { select: { ticketNo: true, bookingId: true } } } }); }
@@ -438,7 +452,7 @@ export class ServiceJobsController {
   @Post('service-quotations') @Route({ summary: 'Send a quotation to the customer', can: ['services.execute'], body: v.quotation, returns: 'ServiceQuotation' }) quote(@Input() b: In<typeof v.quotation>) { return this.jobs.quote(b); }
   @Post('service-quotations/:id/decision') @Route({ summary: 'Approve or reject a quotation', can: ['services.book'], body: v.quotationDecision, returns: 'ServiceQuotation', status: 200 }) decide(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.quotationDecision>) { return this.jobs.decide(id, b); }
   @Get('work-orders') @Route({ summary: 'Work orders', can: ['services.read', 'services.manage'], paged: true, returns: 'ServiceWorkOrder' }) work(@Filter() q: v.ListQuery) { return paginate(this.db.serviceWorkOrder, q, { search: ['workOrderNo', 'technician.fullName'], filters: ['status', 'technicianId'], sort: ['total', 'completedAt'], include: { technician: { select: { fullName: true } }, ticket: { select: { ticketNo: true, bookingId: true } } } }); }
-  @Post('work-orders') @Route({ summary: 'Start the work', can: ['services.execute'], body: v.workOrderStart, returns: 'ServiceWorkOrder' }) start(@Input() b: In<typeof v.workOrderStart>) { return this.jobs.startWork(b.ticketId); }
+  @Post('work-orders') @Route({ summary: 'Start the work', can: ['services.execute'], body: v.workOrderStart, returns: 'ServiceWorkOrder' }) start(@Input() b: In<typeof v.workOrderStart>) { return this.jobs.startWork(b); }
   @Post('work-orders/:id/parts') @Route({ summary: 'Use a part from stock', can: ['services.execute'], body: v.partUsage, returns: 'ServicePartUsage' }) part(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.partUsage>) { return this.jobs.usePart(id, b); }
   @Post('work-orders/:id/complete') @Route({ summary: 'Finish the work against the customer code', can: ['services.execute'], body: v.workOrderComplete, returns: 'ServiceWorkOrder', status: 200 }) complete(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.workOrderComplete>) { return this.jobs.complete(id, b); }
 }
@@ -449,7 +463,7 @@ export class TechniciansController {
   @Get() @Route({ summary: 'Technicians', can: ['technicians.manage', 'services.read', 'services.manage'], paged: true, returns: 'Technician' }) list(@Filter() q: v.ListQuery) { return paginate(this.db.technician, q, { search: ['fullName', 'phone', 'code'], filters: ['status'], sort: ['fullName', 'jobsCompleted'], omit: TECH_PUBLIC, include: { technicianSkills: true, tenant: { select: { name: true } } } }); }
   @Get('me') @Route({ summary: 'My technician profile', can: ['services.execute'], returns: 'Technician' }) async me() { const { accountNumberEnc: _x, ...t } = await this.jobs.technician(); return { ...t, technicianSkills: await this.db.technicianSkill.findMany({ where: { technicianId: t.id } }), technicianAvailabilities: await this.db.technicianAvailability.findMany({ where: { technicianId: t.id, date: { gte: day(todayIn()) } }, orderBy: [{ date: 'asc' }, { slot: 'asc' }] }) }; }
   @Get('me/earnings') @Route({ summary: 'My earnings and payouts', can: ['services.execute'] })
-  async earnings() { const t = await this.jobs.technician(); const [entries, payouts] = await Promise.all([this.db.technicianLedger.findMany({ where: { technicianId: t.id }, orderBy: { createdAt: 'desc' }, take: 50 }), this.db.technicianPayout.findMany({ where: { technicianId: t.id }, orderBy: { createdAt: 'desc' }, take: 20 })]); return { balance: t.ledgerBalance, jobsCompleted: t.jobsCompleted, rating: t.ratingCount ? (t.ratingSum / t.ratingCount).toFixed(1) : null, bankLast4: t.accountLast4, bankVerified: !!t.bankVerifiedAt, entries, payouts }; }
+  async earnings() { const t = await this.jobs.technician(); const [entries, payouts] = await Promise.all([this.db.technicianLedger.findMany({ where: { technicianId: t.id }, orderBy: { createdAt: 'desc' }, take: 50 }), this.db.technicianPayout.findMany({ where: { technicianId: t.id }, orderBy: { createdAt: 'desc' }, take: 20 })]); return { id: t.id, balance: t.ledgerBalance, minPayout: t.minPayout, jobsCompleted: t.jobsCompleted, rating: t.ratingCount ? (t.ratingSum / t.ratingCount).toFixed(1) : null, bankLast4: t.accountLast4, bankVerified: !!t.bankVerifiedAt, entries, payouts }; }
   @Post('me/availability') @Route({ summary: 'Mark slots as free or on leave', can: ['services.execute'], body: v.availability, status: 200 })
   async availability(@Input() b: In<typeof v.availability>) {
     const t = await this.jobs.technician();

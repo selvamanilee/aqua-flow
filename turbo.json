@@ -8,8 +8,9 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
-      "env": ["NEXT_PUBLIC_*"]
+      "env": ["NEXT_PUBLIC_*", "EXPO_PUBLIC_*", "API_ORIGIN"]
     },
+    "build:web": { "dependsOn": ["^build"], "outputs": ["dist-web/**"], "env": ["EXPO_PUBLIC_*"] },
     "typecheck": { "dependsOn": ["^build"], "outputs": [] },
     "lint": { "dependsOn": ["^build"], "outputs": [] },
     "test": { "dependsOn": ["^build"], "outputs": ["coverage/**"] },

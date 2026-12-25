@@ -60,7 +60,7 @@ const plain: ValueCodec = { encode: (t) => t, decode: (t) => t };
 
 export function createSqliteStore(open: () => Promise<SqliteDatabase>, codec: ValueCodec = plain): KeyValueStore {
   let ready: Promise<SqliteDatabase> | undefined;
-  const db = () => (ready ??= open().then(async (d) => { await d.execAsync('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)'); return d; }));
+  const db = () => (ready ??= open().then(async (d) => { await d.execAsync('CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)'); return d; }).catch((e) => { ready = undefined; throw e; }));
   const like = (prefix: string) => prefix.replace(/[\\%_]/g, (c) => `\\${c}`) + '%';
   return {
     get: async <T>(key: string) => {

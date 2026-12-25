@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "AquaFlow Rider",
+    "slug": "aquaflow-rider",
+    "scheme": "aquaflow-rider",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": { "bundleIdentifier": "com.aquaflow.rider", "supportsTablet": true },
+    "android": { "package": "com.aquaflow.rider", "allowBackup": false, "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#123f47" }, "blockedPermissions": ["android.permission.RECORD_AUDIO"] },
+    "web": { "bundler": "metro", "output": "single", "favicon": "./assets/icon.png" },
+    "plugins": [
+      ["expo-router", { "asyncRoutes": false }],
+      "expo-font",
+      "expo-secure-store",
+      "expo-system-ui",
+      ["expo-splash-screen", { "backgroundColor": "#123f47", "image": "./assets/splash.png", "imageWidth": 180 }],
+      ["expo-sqlite", { "useSQLCipher": true }],
+      ["expo-location", { "locationWhenInUsePermission": "Your position is shared with the customer while you deliver, so they know when to expect you." }],
+      ["expo-image-picker", { "cameraPermission": "Take a picture of the delivered jars as proof of delivery.", "photosPermission": "Take a picture of the delivered jars as proof of delivery.", "microphonePermission": false }]
+    ],
+    "experiments": { "typedRoutes": false }
+  }
+}

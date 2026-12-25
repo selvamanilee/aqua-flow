@@ -13,12 +13,13 @@ export const serviceQuery = listQuery.extend({ postalCode: postalCode.optional()
 export const serviceBooking = z.object({ serviceProductId: uuid, addressId: uuid, scheduledDate: isoDay, slot, notes: optionalText(1000), assetDetails: z.object({ brand: optionalText(80), model: optionalText(80), ageYears: count.max(50).optional() }).default({}), warrantyId: uuid.optional() });
 export const reschedule = z.object({ scheduledDate: isoDay, slot });
 export const serviceAssignment = z.object({ ticketId: uuid, technicianId: uuid, scheduledDate: isoDay.optional(), slot: slot.optional() });
-export const visitStart = z.object({ assignmentId: uuid, latitude: latitude.optional(), longitude: longitude.optional() });
+/** `id` lets an offline device name the record it will refer to in its next requests. */
+export const visitStart = z.object({ id: uuid.optional(), assignmentId: uuid, latitude: latitude.optional(), longitude: longitude.optional() });
 export const diagnosis = z.object({ inputTds: decimal.optional(), outputTds: decimal.optional(), ph: z.coerce.number().min(0).max(14).optional(), pressurePsi: decimal.optional(), findings: text(3000), recommendation: text(3000) });
 export const quoteItem = z.object({ kind: z.enum(['LABOUR', 'PART', 'OTHER']), variantId: uuid.optional(), description: text(200), quantity: quantity.max(1000), unitPrice: money, gstRate: rate.default('18') }).refine((v) => v.kind !== 'PART' || v.variantId, { path: ['variantId'], message: 'Choose the part' });
 export const quotation = z.object({ ticketId: uuid, items: z.array(quoteItem).min(1, 'Add at least one line').max(50), validDays: quantity.max(90).default(7) });
 export const quotationDecision = z.object({ decision: z.enum(['APPROVED', 'REJECTED']), note: optionalText(500) });
-export const workOrderStart = z.object({ ticketId: uuid });
+export const workOrderStart = z.object({ id: uuid.optional(), ticketId: uuid });
 export const partUsage = z.object({ variantId: uuid, quantity: quantity.max(1000), warehouseId: uuid.optional(), serialNo: optionalText(80) });
 export const servicePhoto = z.object({ fileId: uuid, kind: z.enum(['BEFORE', 'AFTER', 'PART', 'SITE']), caption: optionalText(200) });
 export const workOrderComplete = z.object({ otp: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from the customer'), signedByName: text(120), completionNotes: text(2000), paymentCollected: z.boolean().default(false) });

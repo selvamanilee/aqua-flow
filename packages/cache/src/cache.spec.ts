@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { createIndexedDbStore, createMemoryStore, createSqliteStore, KeyValueStore, LruCache, SyncQueue, UserCache } from './index';
+import { createIndexedDbStore, createMemoryStore, createSqliteStore, isOfflineAllowed, KeyValueStore, LruCache, SyncQueue, UserCache } from './index';
 
 describe('LruCache', () => {
   let t = 0;
@@ -89,9 +89,30 @@ describe('SyncQueue', () => {
     const q = make(); await q.enqueue(action()); const keys: string[] = [];
     await q.flush(async (a) => { keys.push(a.idempotencyKey); throw new Error('offline'); });
     await q.flush(async (a) => { keys.push(a.idempotencyKey); return { status: 200 }; });
-    expect(keys).toHaveLength(1); expect((await q.list())[0]).toMatchObject({ status: 'PENDING', attempts: 1, lastError: 'offline' });
+    expect(keys).toHaveLength(1); expect((await q.list())[0]).toMatchObject({ status: 'PENDING', attempts: 0, lastError: 'offline' });
     t += 2_000; await q.flush(async (a) => { keys.push(a.idempotencyKey); return { status: 200 }; });
     expect(keys[0]).toBe(keys[1]); expect(await q.list()).toHaveLength(0);
+  });
+  it('survives an expired session but not a logout', async () => {
+    const store = createMemoryStore(); const me = { userId: 'u:1', tenantId: 't' }; const q = new SyncQueue(store, me); const cache = new UserCache(store, me);
+    await q.enqueue(action()); await cache.write('/deliveries', [1]);
+    await UserCache.purgeUser(store, me.userId, { keepQueue: true }); expect(await q.list()).toHaveLength(1); expect(await cache.read('/deliveries')).toBeUndefined();
+    await UserCache.purgeUser(store, me.userId); expect(await q.list()).toHaveLength(0);
+  });
+  it('never gives up because there was no network, but does when the server keeps failing', async () => {
+    const q = make(); await q.enqueue(action());
+    for (let i = 0; i < 50; i++) { t += 300_000; await q.flush(async () => { throw new Error('offline'); }); }
+    expect((await q.list())[0].status).toBe('PENDING');
+    for (let i = 0; i < 8; i++) { t += 300_000; await q.flush(async () => ({ status: 503 })); }
+    expect((await q.list())[0]).toMatchObject({ status: 'FAILED', attempts: 8 });
+  });
+  it('sends at once when asked to, without waiting for the next attempt', async () => {
+    const q = make(); await q.enqueue(action()); await q.flush(async () => { throw new Error('offline'); });
+    expect((await q.flush(async () => ({ status: 200 }))).remaining).toBe(1); expect((await q.flush(async () => ({ status: 200 }), { now: true })).remaining).toBe(0);
+  });
+  it('lets a technician work a whole visit without a network, but never quote or bill', () => {
+    for (const p of ['/service-assignments/1/accept', '/service-visits', '/service-visits/1/diagnosis', '/service-tickets/1/photos', '/work-orders', '/work-orders/1/parts', '/work-orders/1/complete']) expect(isOfflineAllowed(p)).toBe(true);
+    for (const p of ['/service-quotations', '/technicians/1/bank', '/service-tickets', '/service-tickets/1/close', '/service-visits/1', '/work-orders/1']) expect(isOfflineAllowed(p)).toBe(false);
   });
   it('parks conflicts for the user and continues', async () => {
     const q = make(); const first = await q.enqueue(action('/deliveries/1/start')); await q.enqueue(action('/deliveries/2/start'));

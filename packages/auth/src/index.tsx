@@ -27,12 +27,14 @@ export interface SessionProviderProps {
   client: AquaClient; store: KeyValueStore; children: ReactNode;
   /** Which of the person's businesses this app serves, in order of preference. */
   acceptTenant?: (t: SessionTenant) => boolean;
+  /** A phone keeps work that was not sent yet when a session merely expires. Logging out always removes it. */
+  keepUnsent?: boolean;
   /** Remembers the chosen business; only an id is stored. */
   preference?: { get(key: string): string | null | Promise<string | null>; set(key: string, value: string): void };
 }
 const LAST_SESSION = 'last-session';
 
-export function SessionProvider({ client, store, children, acceptTenant, preference }: SessionProviderProps): ReactNode {
+export function SessionProvider({ client, store, children, acceptTenant, preference, keepUnsent = false }: SessionProviderProps): ReactNode {
   const [status, setStatus] = useState<SessionStatus>('loading');
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [tenantId, setTenantId] = useState<string | null>(null);
@@ -47,18 +49,18 @@ export function SessionProvider({ client, store, children, acceptTenant, prefere
     }
     client.tenantId = chosen; current.current = s; setTenantId(chosen); setSession(s); setStatus('ready');
   }, [client, acceptTenant, preference]);
-  const forget = useCallback(async () => {
-    const id = current.current?.user.id; current.current = null; client.tenantId = null; setSession(null); setTenantId(null); setStatus('anonymous');
-    if (id) await UserCache.purgeUser(store, id);
+  const forget = useCallback(async (keepQueue = false) => {
+    const id = current.current?.user.id ?? (await store.get<SessionInfo>(LAST_SESSION))?.user.id; current.current = null; client.tenantId = null; setSession(null); setTenantId(null); setStatus('anonymous');
+    if (id) await UserCache.purgeUser(store, id, { keepQueue });
     await store.delete(LAST_SESSION);
   }, [client, store]);
   const reload = useCallback(async () => {
-    try { const s = await client.restore(); if (s) { await adopt(s); await store.set(LAST_SESSION, s); } else await forget(); } catch (e) {
+    try { const s = await client.restore(); if (s) { await adopt(s); await store.set(LAST_SESSION, s); } else await forget(keepUnsent); } catch (e) {
       // Without a network the person keeps seeing their own cached pages. Nothing can be confirmed until the server answers.
       const last = e instanceof ApiError && e.temporary ? await store.get<SessionInfo>(LAST_SESSION) : undefined;
       if (last) { await adopt(last); setStatus('offline'); } else setStatus('anonymous');
     }
-  }, [client, adopt, forget, store]);
+  }, [client, adopt, forget, store, keepUnsent]);
 
   useEffect(() => {
     void reload();
