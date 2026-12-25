@@ -1,0 +1,14 @@
+'use client';
+import { Button, cx, dateTime, Empty, Failure, inr, invalidate, Loader, Overlay, PageHead, Panel, SavedNotice, SchemaForm, useApi, useSession } from '@aquaflow/ui';
+import * as v from '@aquaflow/validation';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { Mine } from '../../shell';
+function Wallet() {
+  const { client, status } = useSession(); const router = useRouter(); const { data: w, error, loading, savedAt, reload } = useApi<any>('/finance/wallet', undefined, { offline: true }); const [open, setOpen] = useState(false); const [amount, setAmount] = useState<string>();
+  if (loading) return <Loader>Opening your wallet</Loader>; if (error) return <Failure error={error} retry={reload} />; const add = (a?: string) => { setAmount(a); setOpen(true); };
+  return <><SavedNotice at={savedAt} /><PageHead title="Wallet" /><div className="grid gap-6"><section className="flex flex-wrap items-end justify-between gap-5 rounded-[10px] bg-stone px-6 py-5 text-kolam"><div><p>Ready to use</p><p className="num text-[2.5rem] leading-tight font-semibold">{inr(w?.balance ?? '0')}</p></div><div className="flex flex-wrap gap-2">{['200', '500', '1000'].map((a) => <button key={a} type="button" disabled={status === 'offline'} className="btn border-kolam/60 text-kolam hover:bg-white/10" onClick={() => add(a)}>Add {inr(a)}</button>)}<Button disabled={status === 'offline'} onClick={() => add()}>Another amount</Button></div></section>
+    <Panel title="Movements" flush>{w?.walletTransactions.length ? <ul className="divide-y divide-line">{w.walletTransactions.map((t: any) => <li key={t.id} className="flex items-start justify-between gap-5 px-5 py-3.5"><span><span className="block font-medium">{t.description ?? (t.direction === 'CREDIT' ? 'Money added' : 'Paid')}</span><span className="text-ink-2">{dateTime(t.createdAt)}</span></span><span className="text-right"><span className={cx('num block font-semibold', t.direction === 'CREDIT' && 'text-good')}>{t.direction === 'CREDIT' ? '+' : '-'}{inr(t.amount)}</span><span className="num text-[.9375rem] text-ink-2">{inr(t.balanceAfter)} left</span></span></li>)}</ul> : <Empty title="Nothing here yet">Add money to pay for orders and subscriptions without cash.</Empty>}</Panel></div>
+    <Overlay open={open} onClose={() => setOpen(false)} title="Add money"><SchemaForm columns={1} schema={v.walletTopup} defaults={{ amount }} submit="Go to payment" onCancel={() => setOpen(false)} fields={[{ name: 'amount', label: 'Amount' }]} onSubmit={async (x) => { const p = await client.post<{ paymentId: string }>('/payments/wallet-topup', x); invalidate('/finance/wallet'); router.push(`/pay/${p.paymentId}?to=/wallet`); }} /></Overlay></>;
+}
+export default function Page() { return <Mine><Wallet /></Mine>; }

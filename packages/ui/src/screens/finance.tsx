@@ -3,7 +3,7 @@ import * as v from '@aquaflow/validation';
 import { BUSINESS_TYPES } from '@aquaflow/types';
 import { Facts, Notice, Status } from '../bits';
 import { useApi } from '../data';
-import { date, dateTime, inr, label, number, rupees } from '../format';
+import { date, dateTime, inr, label, number, rupees, sayDates } from '../format';
 import { saveFile } from '../reports';
 import { Action, Resource, ScreenContext, useScreen } from '../resource';
 import { Address, both, create, edit, ENTITY, is, onPlatform, picks, platform, remove, status, today, viewFile, yesNo } from './kit';
@@ -21,7 +21,7 @@ export const invoices: Resource = {
   ],
   detail: { api: (id) => `/finance/invoices/${id}`, title: (r) => r.invoiceNo, status: (r) => r.status, intro: (r) => `Issued ${date(r.issueDate)}, due ${date(r.dueDate)}`,
     sections: [
-      { title: 'Lines', rows: (r) => r.lines, columns: [{ key: 'description', label: 'Description' }, { key: 'quantity', label: 'Quantity', as: 'number' }, { key: 'unitPrice', label: 'Price', as: 'money' }, { key: 'taxable', label: 'Before GST', as: 'money' }, { key: 'gstRate', label: 'GST', as: 'percent' }, { key: 'tax', label: 'GST amount', as: 'money' }, { key: 'total', label: 'Total', as: 'money' }] },
+      { title: 'Lines', rows: (r) => r.lines, columns: [{ key: 'description', label: 'Description', render: (l) => sayDates(l.description) }, { key: 'quantity', label: 'Quantity', as: 'number' }, { key: 'unitPrice', label: 'Price', as: 'money' }, { key: 'taxable', label: 'Before GST', as: 'money' }, { key: 'gstRate', label: 'GST', as: 'percent' }, { key: 'tax', label: 'GST amount', as: 'money' }, { key: 'total', label: 'Total', as: 'money' }] },
       { title: 'GST', rows: (r) => r.taxRecords, columns: [{ key: 'gstRate', label: 'Rate', as: 'percent' }, { key: 'taxableAmount', label: 'Before GST', as: 'money' }, { key: 'cgst', label: 'CGST', as: 'money' }, { key: 'sgst', label: 'SGST', as: 'money' }, { key: 'igst', label: 'IGST', as: 'money' }, { key: 'totalTax', label: 'Total GST', as: 'money' }] },
       { title: 'Credit notes', when: (r) => r.creditNotes.length > 0, rows: (r) => r.creditNotes, columns: [{ key: 'creditNoteNo', label: 'Number' }, { key: 'reason', label: 'Reason' }, { key: 'amount', label: 'Amount', as: 'money' }] },
       { title: 'From', side: true, render: (r) => { const o = r.tenant.organizations?.[0]; return <div><p className="font-semibold">{o?.legalName ?? r.tenant.name}</p>{o?.gstin && <p>GSTIN {o.gstin}</p>}<Address of={r.tenant.branches?.[0]?.address} /></div>; } },

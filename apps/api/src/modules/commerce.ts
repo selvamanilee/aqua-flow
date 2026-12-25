@@ -436,9 +436,7 @@ export class CartService {
       return placed;
     });
     // A provider outage must not lose the order: the customer can restart the payment from the order page.
-    let payment: unknown = null;
-    if (result.paymentId) try { payment = await this.payments.session(result.paymentId); } catch { payment = { paymentId: result.paymentId, unavailable: true }; }
-    return { order: result.order, payment };
+    return { order: result.order, payment: result.paymentId ? await this.payments.start(result.paymentId) : null };
   }
   async reorder(orderId: string) {
     const order = found(await this.db.order.findUnique({ where: { id: orderId }, include: { orderItems: true } }), 'Order');

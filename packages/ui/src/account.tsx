@@ -12,7 +12,7 @@ const device = (ua: string | null): string => { if (!ua) return 'Unknown device'
 function Verify({ kind, value }: { kind: 'PHONE' | 'EMAIL'; value: string }) {
   const { client, reload } = useSession(); const { toast } = useDesk(); const [sent, setSent] = useState<{ devCode?: string } | null>(null); const purpose = `VERIFY_${kind}` as const;
   const ask = useAction(async () => setSent(await client.post('/auth/otp/request', { destination: value, purpose })));
-  if (!sent) return <div className="grid gap-2"><p>{kind === 'PHONE' ? 'Your phone number' : 'Your email address'} is not verified yet.</p><div><Button size="sm" busy={ask.busy} onClick={() => void ask.run()}>Send a code to {value}</Button></div>{ask.error && <p className="text-bad">{ask.error.message}</p>}</div>;
+  if (!sent) return <div className="grid gap-2"><p>{kind === 'PHONE' ? 'Your phone number' : 'Your email address'} is not verified yet.</p><div><Button size="sm" busy={ask.busy} onClick={() => void ask.run()}>Send me a code</Button></div>{ask.error && <p className="text-bad">{ask.error.message}</p>}</div>;
   return <SchemaForm columns={1} schema={v.otpVerify} defaults={{ destination: value, purpose }} submit="Verify" intro={sent.devCode ? `Development code: ${sent.devCode}` : `We sent a code to ${value}.`} fields={[{ name: 'code', label: 'Six digit code', autoComplete: 'one-time-code' }]} onSubmit={async (x) => { await client.post('/auth/otp/verify', x); toast('Verified'); await reload(); }} />;
 }
 export function AccountPage() {

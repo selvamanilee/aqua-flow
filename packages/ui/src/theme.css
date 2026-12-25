@@ -2,6 +2,7 @@
 @import '@fontsource-variable/anek-latin/standard.css';
 @import 'primeicons/primeicons.css';
 @source './';
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
  * AquaFlow looks like the doorstep where the water arrives: wet stone, a white kolam, clear water, a dot of turmeric.
@@ -117,5 +118,5 @@
 @keyframes rise { from { opacity: 0; transform: translateY(.5rem) } }
 @keyframes slide-in { from { transform: translateX(2rem); opacity: 0 } }
 @keyframes slide-in-left { from { transform: translateX(-2rem); opacity: 0 } }
-@keyframes draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+@keyframes draw { from { stroke-dashoffset: 1.1 } to { stroke-dashoffset: 0 } }
 @media print { .no-print { display: none !important; } html, body { background: #fff; } }

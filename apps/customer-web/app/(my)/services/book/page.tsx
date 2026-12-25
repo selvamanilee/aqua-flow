@@ -1,0 +1,21 @@
+'use client';
+import { TIME_SLOTS } from '@aquaflow/types';
+import { Button, Failure, inr, invalidate, Loader, Notice, PageHead, Panel, shortDate, slot, useAction, useApi, useDesk, useSession } from '@aquaflow/ui';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { AddressPick, Choice } from '../../../address';
+import { Mine } from '../../../shell';
+import { dayAfter } from '../../subscriptions/often';
+
+function Book() {
+  const q = useSearchParams(); const router = useRouter(); const { client } = useSession(); const { toast } = useDesk(); const warranty = q.get('warranty') ?? undefined; const { data: s, error, loading, reload } = useApi<any>(q.get('service') ? `/service-catalog/by-slug/${encodeURIComponent(q.get('service')!)}` : null);
+  const [address, setAddress] = useState<any>(null); const [day, setDay] = useState(dayAfter()); const [time, setTime] = useState<(typeof TIME_SLOTS)[number]>('09:00-12:00'); const [brand, setBrand] = useState(''); const [model, setModel] = useState(''); const [notes, setNotes] = useState('');
+  const book = useAction(async () => { const b = await client.post<any>('/service-bookings', { serviceProductId: s.id, addressId: address.id, scheduledDate: day, slot: time, notes: notes.trim() || undefined, assetDetails: { brand: brand.trim() || undefined, model: model.trim() || undefined }, warrantyId: warranty }); invalidate('/service-bookings'); toast('Your visit is booked'); router.replace(`/services/${b.id}`); });
+  if (loading) return <Loader>Opening the service</Loader>; if (error) return <Failure error={error} retry={reload} />; if (!s) return <Notice tone="warn" title="Choose a service first" />;
+  return <><PageHead back={{ href: `/services/${s.slug}`, label: s.name }} title="Choose a time" intro={`${s.name} by ${s.vendor.displayName}`} /><div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]"><div className="grid gap-9">
+    <section><h2 className="mb-3 text-[1.375rem]">Where is the purifier?</h2><AddressPick value={address?.id ?? null} onChange={setAddress} /></section>
+    <section className="grid gap-4"><h2 className="text-[1.375rem]">When suits you?</h2><div className="field max-w-60"><label htmlFor="day" className="font-medium">Day</label><input id="day" type="date" className="input" min={dayAfter()} value={day} onChange={(e) => setDay(e.target.value)} /></div><Choice name="Time" value={time} onChange={setTime} options={TIME_SLOTS.map((t) => ({ value: t, label: slot(t) }))} /></section>
+    <section><h2 className="mb-3 text-[1.375rem]">What should the technician know?</h2><div className="grid gap-4 sm:grid-cols-2"><div className="field"><label htmlFor="brand" className="font-medium">Brand of the purifier</label><input id="brand" className="input" maxLength={80} value={brand} onChange={(e) => setBrand(e.target.value)} /></div><div className="field"><label htmlFor="model" className="font-medium">Model</label><input id="model" className="input" maxLength={80} value={model} onChange={(e) => setModel(e.target.value)} /></div><div className="field sm:col-span-2"><label htmlFor="notes" className="font-medium">What is wrong, or what do you need?</label><textarea id="notes" className="input" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} /></div></div></section></div>
+    <Panel title="Your visit" className="lg:sticky lg:top-24"><p className="text-lg font-semibold">{day ? shortDate(day) : 'Choose a day'}</p><p>{slot(time)}</p><p className="mt-3 flex justify-between gap-4 border-t border-line pt-3 font-semibold"><span>Visit</span><span className="num">{warranty ? 'Checked for your warranty' : Number(s.visitCharge) ? inr(s.visitCharge) : 'Free'}</span></p><p className="mt-1.5 text-[.9375rem] text-ink-2">{warranty ? 'You pay nothing when the fault is covered.' : `GST of ${Number(s.gstRate)}% is added. You pay after the work, and only what you agreed to.`}</p>{book.error && <div className="mt-4"><Notice tone="bad" title={book.error.message} /></div>}<Button tone="primary" size="lg" className="mt-4 w-full" busy={book.busy} disabled={!address || !day} onClick={() => void book.run()}>Book this visit</Button></Panel></div></>;
+}
+export default function Page() { return <Mine menu={false}><Suspense><Book /></Suspense></Mine>; }

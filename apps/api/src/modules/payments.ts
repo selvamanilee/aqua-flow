@@ -142,6 +142,8 @@ export class PaymentService {
     if (!actual.captured) return { status: p.status, message: 'The bank has not confirmed the payment yet' };
     return this.capture(p.id, b.providerPaymentId, actual.amountMinor);
   }
+  /** Starts a payment for something that is already saved. An outage of the provider must not lose it: the payment can be started again later. */
+  async start(paymentId: string): Promise<{ paymentId: string; unavailable?: true }> { try { return await this.session(paymentId); } catch { return { paymentId, unavailable: true }; } }
   async sandboxComplete(paymentId: string, outcome: 'success' | 'failure') {
     if (!(this.gateway instanceof SandboxGateway)) throw badRequest('NOT_SANDBOX', 'The payment simulator is not available');
     const p = await this.own(paymentId);

@@ -33,7 +33,7 @@ export function Kolam({ size = 2, cells, className, stroke = 0.16, dot = 0.2, an
   return (
     <svg viewBox={`${-pad} ${-pad} ${w + 2 * pad} ${h + 2 * pad}`} className={className} style={style} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true} fill="none">
       {shape.map(([x, y]) => <circle key={`${x},${y}`} cx={2 * x + 1} cy={2 * y + 1} r={dot} fill="var(--turmeric)" />)}
-      {paths.map((d, i) => <path key={i} d={d} stroke="currentColor" strokeWidth={stroke} strokeLinejoin="round" pathLength={1} strokeDasharray={animate || loop ? 1 : undefined}
+      {paths.map((d, i) => <path key={i} d={d} stroke="currentColor" strokeWidth={stroke} strokeLinejoin="round" pathLength={1} strokeDasharray={animate || loop ? 1.1 : undefined}
         style={animate || loop ? { animation: `draw ${loop ? 1.8 : 2.6}s cubic-bezier(.5,.1,.3,1) ${i * 0.15}s ${loop ? 'infinite' : 'both'}` } : undefined} />)}
     </svg>
   );

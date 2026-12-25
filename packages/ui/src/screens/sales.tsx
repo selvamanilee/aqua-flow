@@ -1,7 +1,7 @@
 'use client';
 import * as v from '@aquaflow/validation';
 import { PRODUCT_TYPES } from '@aquaflow/types';
-import { date, dateTime, inr, label, shortDate, slot } from '../format';
+import { date, dateTime, imageSrc, inr, label, shortDate, slot } from '../format';
 import { Action, Resource, Timeline } from '../resource';
 import { Address, addressText, both, create, edit, ENTITY, is, itemsText, onPlatform, picks, platform, remove, status, tenant, today, yesNo } from './kit';
 
@@ -114,7 +114,7 @@ export const products: Resource = {
       { title: 'Why it was sent back', when: (r) => !!r.statusReason && r.status === 'REJECTED', render: (r) => <p>{r.statusReason}</p> },
       { title: 'Sizes and prices', rows: (r) => r.productVariants, columns: [{ key: 'name', label: 'Size' , strong: true }, { key: 'sku', label: 'SKU' }, { key: 'mrp', label: 'MRP', as: 'money' }, { key: 'prices', label: 'Prices', render: (x) => <span className="grid">{x.productPrices.filter((p: any) => p.active !== false).map((p: any) => <span key={p.id} className="num">{inr(p.price)} {p.priceType === 'RETAIL' ? 'retail' : 'wholesale'}{p.minQty > 1 ? ` from ${p.minQty}` : ''}</span>)}</span> }, { key: 'productInventory.available', label: 'In stock', as: 'number' }],
         actions: [{ key: 'prices', label: 'Change prices', can: ['catalog.manage'], when: tenant, method: 'PUT', path: (x) => `/products/variants/${x.id}/prices`, form: { schema: v.prices, submit: 'Save prices', intro: 'The new prices replace the old ones. Existing orders keep their price.', fields: [{ name: 'prices', add: 'Add a price', fields: priceFields, start: { priceType: 'WHOLESALE', minQty: 10 } }], defaults: (x) => ({ prices: x.productPrices.filter((p: any) => p.active !== false).map((p: any) => ({ priceType: p.priceType, minQty: p.minQty, price: p.price })) }) }, done: 'Prices changed' }] },
-      { title: 'Photos', render: (r, c) => r.productImages.length ? <ul className="flex flex-wrap gap-3">{r.productImages.map((i: any) => <li key={i.id} className="grid w-36 gap-2"><img src={i.url} alt={i.altText} className="aspect-square w-full rounded-md border border-line bg-sunk object-contain" />{c.can('catalog.manage') && c.scope === 'tenant' && <DeletePhoto product={r.id} image={i.id} />}</li>)}</ul> : <p className="text-ink-2">No photos yet. Products with a photo sell better.</p> },
+      { title: 'Photos', render: (r, c) => r.productImages.length ? <ul className="flex flex-wrap gap-3">{r.productImages.map((i: any) => <li key={i.id} className="grid w-36 gap-2"><img src={imageSrc(i) ?? undefined} alt={i.altText} className="aspect-square w-full rounded-md border border-line bg-sunk object-contain" />{c.can('catalog.manage') && c.scope === 'tenant' && <DeletePhoto product={r.id} image={i.id} />}</li>)}</ul> : <p className="text-ink-2">No photos yet. Products with a photo sell better.</p> },
       { title: 'Details', side: true, facts: (r) => [{ label: 'Category', value: r.category.name }, { label: 'Kind', value: label(r.productType) }, { label: 'Brand', value: r.brand }, { label: 'GST', value: `${Number(r.gstRate)}%` }, { label: 'HSN code', value: r.hsnCode }, { label: 'Jar deposit', value: r.isReturnableJar ? inr(r.jarDeposit) : 'Not a returnable jar' }, { label: 'Rating', value: r.ratingCount ? `${(r.ratingSum / r.ratingCount).toFixed(1)} of 5, ${r.ratingCount} reviews` : 'Not rated yet' }] },
     ] },
 };

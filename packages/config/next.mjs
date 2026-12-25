@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export function webConfig({ port, extraHeaders = [] } = {}) {
   const api = (process.env.API_ORIGIN ?? 'http://localhost:4000').replace(/\/$/, '');
   const realtime = process.env.NEXT_PUBLIC_REALTIME_URL ?? 'http://localhost:4000';
-  const files = [process.env.NEXT_PUBLIC_FILES_ORIGIN].filter(Boolean);
+  const files = [process.env.NEXT_PUBLIC_FILES_ORIGIN ?? (/localhost/.test(api) ? api : null)].filter(Boolean);
   const dev = process.env.NODE_ENV !== 'production';
   const csp = [
     "default-src 'self'", `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''} https://checkout.razorpay.com`, "style-src 'self' 'unsafe-inline'", "font-src 'self'",
