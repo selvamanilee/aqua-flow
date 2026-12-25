@@ -86,13 +86,21 @@ Two scripts do the work:
    ```
 
 5. Run the command of step 2 again. It checks the settings, signs in to the database, and starts the services. Before the first release there is no image; then the services start by themselves within a minute after it.
-6. After the first release, create the first administrator:
+6. Before the first release, copy these values from `/etc/aquaflow/api.env`:
+
+   | Value | To |
+   | --- | --- |
+   | `FIELD_ENCRYPTION_KEY` | A password manager. Without it, stored account numbers are lost |
+   | `WEB_PROXY_KEY` | The five [Vercel projects](vercel.md) |
+   | `JWT_SECRET`, `JWT_REFRESH_SECRET`, `FIELD_ENCRYPTION_KEY`, `DIRECT_DATABASE_URL` | The GitHub environment [`production-database`](ci-cd.md#settings-in-github) |
+
+7. After the first release, create the first administrator:
 
    ```bash
    sudo aqua-flow/infrastructure/deployment/create-admin.sh
    ```
 
-7. Put `FIELD_ENCRYPTION_KEY` into a password manager, `WEB_PROXY_KEY` into the five [Vercel projects](vercel.md), and `JWT_SECRET`, `JWT_REFRESH_SECRET` and `FIELD_ENCRYPTION_KEY` into the GitHub environment `production-database`.
+**To try the server without payment accounts**, set `APP_ENV=preview`, `ALLOW_SANDBOX_PROVIDERS=true`, `PAYMENT_PROVIDER=sandbox` and `PAYOUT_PROVIDER=sandbox`, and leave the four `RAZORPAY…` values empty. No money moves then, and the console says so. Use a separate database for this, never the one of real customers.
 
 ### How a release arrives
 
