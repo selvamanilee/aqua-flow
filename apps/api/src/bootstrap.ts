@@ -19,7 +19,8 @@ export function configure(app: NestExpressApplication): NestExpressApplication {
   app.useBodyParser('json', { limit: '1mb' });
   app.enableCors({ origin: e.CORS_ORIGINS, credentials: true, maxAge: 600, allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Aqua-Scope', 'X-Request-Id', 'X-Requested-With', 'X-Tenant-Id', 'X-Token-Transport'], exposedHeaders: ['Content-Disposition', 'Idempotent-Replay', 'X-Request-Id'] });
   app.setGlobalPrefix('api/v1', { exclude: [{ path: 'health/live', method: RequestMethod.GET }, { path: 'health/ready', method: RequestMethod.GET }, { path: 'metrics', method: RequestMethod.GET }] });
-  app.enableShutdownHooks();
+  // By default Nest ends itself with a signal, which the kernel ignores for the first process of a container.
+  app.enableShutdownHooks([], { useProcessExit: true });
   return app;
 }
 export async function createApp(options: { logger?: false } = {}): Promise<NestExpressApplication> {

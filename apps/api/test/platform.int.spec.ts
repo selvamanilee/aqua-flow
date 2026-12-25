@@ -1,5 +1,8 @@
-import { openApi } from '../src/bootstrap';
+import { createApp, openApi } from '../src/bootstrap';
 import { CacheService } from '../src/core/cache.service';
+import { Db } from '../src/core/db';
+import { env } from '../src/core/env';
+import { JobService, WorkerService } from '../src/core/jobs';
 import { REPORT_TYPES, ROLES } from '@aquaflow/types';
 import type { Actor } from '../src/seed/client';
 import { bottle, business, customer, fails, filter, Harness, jar, start, unique } from './harness';
@@ -87,6 +90,19 @@ describe('Operations', () => {
     expect(row.status).toBe('DEAD'); expect(row.jobExecutionLogs).toHaveLength(2);
     fail = false; await h.admin.post(`platform/jobs/${job.id}/retry`); await h.drain();
     expect((await h.admin.get(`platform/jobs/${job.id}`)).status).toBe('SUCCEEDED'); expect(runs).toBe(3);
+  });
+  it('finishes the running job before it stops, and then really stops', async () => {
+    const e = env(); const { DATABASE_URL } = e; const named = new URL(DATABASE_URL); named.searchParams.set('application_name', 'stop-test'); e.DATABASE_URL = named.href; // to recognise its connections
+    const app = await createApp({ logger: false }); await app.init(); e.DATABASE_URL = DATABASE_URL; const connections = async () => (await h.db.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_stat_activity WHERE application_name = 'stop-test'`)[0].n;
+    const jobs = app.get(JobService); const db = app.get<Db>(Db); jobs.recurring.length = 0;
+    let begun: () => void; const running = new Promise<void>((r) => { begun = r; });
+    // The job still needs the database after the order to stop has arrived.
+    jobs.register('test.slow', async () => { begun(); await new Promise((r) => setTimeout(r, 400)); await db.backgroundJob.count(); });
+    await h.system(() => jobs.enqueue(h.db, 'test.slow', {}, { key: 'stop-test', priority: 100 })); app.get(WorkerService).start(); await running; expect(await connections()).toBeGreaterThan(0);
+    const from = Date.now(); await app.close(); expect(Date.now() - from).toBeLessThan(4000); // sleeping loops wake up, they do not wait for their next turn
+    const job = await h.system(() => h.db.backgroundJob.findFirstOrThrow({ where: { type: 'test.slow' } })); expect(job).toMatchObject({ status: 'SUCCEEDED', attempts: 1, lockedBy: null });
+    // A connection that is opened again after the end would keep the process alive.
+    await new Promise((r) => setTimeout(r, 200)); expect(await connections()).toBe(0);
   });
   it('serves common data from memory and refreshes it when it changes', async () => {
     const cache = h.app.get(CacheService); const stats = () => (cache.stats() as any);

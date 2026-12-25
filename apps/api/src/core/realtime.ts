@@ -65,6 +65,7 @@ export class PgBus implements OnApplicationBootstrap, OnApplicationShutdown {
     try {
       await client.connect();
       await client.query('LISTEN aquaflow_realtime; LISTEN aquaflow_cache; LISTEN aquaflow_work');
+      if (this.stopped) return void (await client.end()); // told to stop while connecting
       if (this.retry > 0) this.cache.clear(); // invalidations may have been missed while disconnected
       this.client = client; this.retry = 0;
     } catch (e: any) { this.log.warn(`Listener could not connect: ${e.message}`); await client.end().catch(() => undefined); }

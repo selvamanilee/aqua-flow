@@ -10,7 +10,8 @@ import { createLogger } from './core/logger';
 /** Runs background jobs without serving the API. Scale it independently; SKIP LOCKED keeps workers from colliding. */
 async function main(): Promise<void> {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: createLogger() });
-  app.enableShutdownHooks();
+  // By default Nest ends itself with a signal, which the kernel ignores for the first process of a container.
+  app.enableShutdownHooks([], { useProcessExit: true });
   const worker = app.get(WorkerService);
   worker.start();
   // Hosting platforms expect a port. The probe fails when the leader loop has stopped turning.

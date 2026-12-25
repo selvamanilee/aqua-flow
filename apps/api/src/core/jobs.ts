@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import { BeforeApplicationShutdown, Injectable, Logger } from '@nestjs/common';
 import { hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { backoffMs } from '@aquaflow/shared';
@@ -38,11 +38,12 @@ export class JobService {
 }
 
 @Injectable()
-export class WorkerService implements OnApplicationShutdown {
+export class WorkerService implements BeforeApplicationShutdown {
   private readonly log = new Logger('Worker');
   readonly id = `${hostname()}:${process.pid}:${randomUUID().slice(0, 6)}`;
   private running = false;
   private wake: (() => void) | null = null;
+  private readonly sleeping = new Set<() => void>();
   private loops: Promise<void>[] = [];
   lastTickAt: Date | null = null;
   constructor(private readonly db: Db, private readonly jobs: JobService) {}
@@ -55,7 +56,8 @@ export class WorkerService implements OnApplicationShutdown {
   }
   /** Called when PostgreSQL announces new work. */
   poke(): void { this.wake?.(); }
-  async onApplicationShutdown(): Promise<void> { this.running = false; this.poke(); await Promise.allSettled(this.loops); }
+  /** "Before": running jobs still need the database, which closes in onApplicationShutdown. */
+  async beforeApplicationShutdown(): Promise<void> { this.running = false; for (const wake of this.sleeping) wake(); await Promise.allSettled(this.loops); }
 
   private async loop(leader: boolean): Promise<void> {
     while (this.running) {
@@ -64,7 +66,10 @@ export class WorkerService implements OnApplicationShutdown {
         if (leader) { await this.schedule(); worked = (await this.relayOutbox()) > 0; this.lastTickAt = new Date(); }
         worked = (await this.runNext()) || worked;
       } catch (error) { this.log.error(`Worker loop: ${error}`); }
-      if (!worked && this.running) await new Promise<void>((resolve) => { const t = setTimeout(resolve, env().WORKER_POLL_MS * (leader ? 1 : 1.3)); if (leader) this.wake = () => { clearTimeout(t); resolve(); }; });
+      if (!worked && this.running) await new Promise<void>((resolve) => {
+        const wake = () => { clearTimeout(t); this.sleeping.delete(wake); resolve(); };
+        const t = setTimeout(wake, env().WORKER_POLL_MS * (leader ? 1 : 1.3)); this.sleeping.add(wake); if (leader) this.wake = wake;
+      });
     }
   }
   /** Safe with many workers: the time bucket is part of a unique idempotency key. */
