@@ -8321,7 +8321,7 @@
   },
   "/api/v1/admin/categories": {
    "get": {
-    "description": "Requires one of: `catalog.moderate`, `catalog.read`, `catalog.moderate`.",
+    "description": "Requires one of: `catalog.moderate`, `catalog.read`.",
     "operationId": "Category_list",
     "parameters": [
      {
@@ -8450,8 +8450,7 @@
     ],
     "x-permissions": [
      "catalog.moderate",
-     "catalog.read",
-     "catalog.moderate"
+     "catalog.read"
     ]
    },
    "post": {
@@ -8565,7 +8564,7 @@
   },
   "/api/v1/admin/categories/{id}": {
    "get": {
-    "description": "Requires one of: `catalog.moderate`, `catalog.read`, `catalog.moderate`.",
+    "description": "Requires one of: `catalog.moderate`, `catalog.read`.",
     "operationId": "Category_get",
     "parameters": [
      {
@@ -8620,8 +8619,7 @@
     ],
     "x-permissions": [
      "catalog.moderate",
-     "catalog.read",
-     "catalog.moderate"
+     "catalog.read"
     ]
    },
    "patch": {
@@ -9235,7 +9233,7 @@
   },
   "/api/v1/coupons": {
    "get": {
-    "description": "Requires one of: `catalog.read`, `orders.manage`, `catalog.manage`, `orders.manage`.",
+    "description": "Requires one of: `catalog.read`, `orders.manage`, `catalog.manage`.",
     "operationId": "Coupon_list",
     "parameters": [
      {
@@ -9365,8 +9363,7 @@
     "x-permissions": [
      "catalog.read",
      "orders.manage",
-     "catalog.manage",
-     "orders.manage"
+     "catalog.manage"
     ]
    },
    "post": {
@@ -9515,7 +9512,7 @@
   },
   "/api/v1/coupons/{id}": {
    "get": {
-    "description": "Requires one of: `catalog.read`, `orders.manage`, `catalog.manage`, `orders.manage`.",
+    "description": "Requires one of: `catalog.read`, `orders.manage`, `catalog.manage`.",
     "operationId": "Coupon_get",
     "parameters": [
      {
@@ -9571,8 +9568,7 @@
     "x-permissions": [
      "catalog.read",
      "orders.manage",
-     "catalog.manage",
-     "orders.manage"
+     "catalog.manage"
     ]
    },
    "patch": {
@@ -12017,7 +12013,7 @@
   },
   "/api/v1/corporate-accounts": {
    "get": {
-    "description": "Requires one of: `orders.manage`, `finance.manage`, `orders.manage`.",
+    "description": "Requires one of: `orders.manage`, `finance.manage`.",
     "operationId": "CorporateAccount_list",
     "parameters": [
      {
@@ -12146,8 +12142,7 @@
     ],
     "x-permissions": [
      "orders.manage",
-     "finance.manage",
-     "orders.manage"
+     "finance.manage"
     ]
    },
    "post": {
@@ -12250,7 +12245,7 @@
   },
   "/api/v1/corporate-accounts/{id}": {
    "get": {
-    "description": "Requires one of: `orders.manage`, `finance.manage`, `orders.manage`.",
+    "description": "Requires one of: `orders.manage`, `finance.manage`.",
     "operationId": "CorporateAccount_get",
     "parameters": [
      {
@@ -12305,8 +12300,7 @@
     ],
     "x-permissions": [
      "orders.manage",
-     "finance.manage",
-     "orders.manage"
+     "finance.manage"
     ]
    },
    "patch": {
@@ -12474,7 +12468,7 @@
   },
   "/api/v1/corporate-contracts": {
    "get": {
-    "description": "Requires one of: `orders.manage`, `finance.manage`, `orders.manage`.",
+    "description": "Requires one of: `orders.manage`, `finance.manage`.",
     "operationId": "Contract_list",
     "parameters": [
      {
@@ -12603,8 +12597,7 @@
     ],
     "x-permissions": [
      "orders.manage",
-     "finance.manage",
-     "orders.manage"
+     "finance.manage"
     ]
    },
    "post": {
@@ -12708,7 +12701,7 @@
   },
   "/api/v1/corporate-contracts/{id}": {
    "get": {
-    "description": "Requires one of: `orders.manage`, `finance.manage`, `orders.manage`.",
+    "description": "Requires one of: `orders.manage`, `finance.manage`.",
     "operationId": "Contract_get",
     "parameters": [
      {
@@ -12763,8 +12756,7 @@
     ],
     "x-permissions": [
      "orders.manage",
-     "finance.manage",
-     "orders.manage"
+     "finance.manage"
     ]
    },
    "patch": {
@@ -12927,6 +12919,66 @@
     "x-permissions": [
      "orders.manage"
     ]
+   }
+  },
+  "/api/v1/payments/webhooks/{provider}": {
+   "post": {
+    "description": "Public.",
+    "operationId": "Payments_webhook",
+    "parameters": [
+     {
+      "name": "provider",
+      "required": true,
+      "in": "path",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "x-razorpay-signature",
+      "required": true,
+      "in": "header",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "x-sandbox-signature",
+      "required": true,
+      "in": "header",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "2XX": {
+      "description": "Success",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "description": "Result"
+        }
+       }
+      }
+     },
+     "4XX": {
+      "description": "Validation, permission, conflict or business-rule error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      }
+     }
+    },
+    "summary": "Signed provider notifications",
+    "tags": [
+     "Payments"
+    ],
+    "x-permissions": []
    }
   },
   "/api/v1/payments": {
@@ -13297,66 +13349,6 @@
      "orders.place",
      "distribution.buy"
     ]
-   }
-  },
-  "/api/v1/payments/webhooks/{provider}": {
-   "post": {
-    "description": "Public.",
-    "operationId": "Payments_webhook",
-    "parameters": [
-     {
-      "name": "provider",
-      "required": true,
-      "in": "path",
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "name": "x-razorpay-signature",
-      "required": true,
-      "in": "header",
-      "schema": {
-       "type": "string"
-      }
-     },
-     {
-      "name": "x-sandbox-signature",
-      "required": true,
-      "in": "header",
-      "schema": {
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "2XX": {
-      "description": "Success",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object",
-         "description": "Result"
-        }
-       }
-      }
-     },
-     "4XX": {
-      "description": "Validation, permission, conflict or business-rule error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/Error"
-        }
-       }
-      }
-     }
-    },
-    "summary": "Signed provider notifications",
-    "tags": [
-     "Payments"
-    ],
-    "x-permissions": []
    }
   },
   "/api/v1/payments/wallet-topup": {
@@ -14990,7 +14982,7 @@
   },
   "/api/v1/commissions/rules": {
    "get": {
-    "description": "Requires one of: `commissions.manage`, `commissions.manage`.",
+    "description": "Requires one of: `commissions.manage`.",
     "operationId": "CommissionRule_list",
     "parameters": [
      {
@@ -15118,7 +15110,6 @@
      "Commissions"
     ],
     "x-permissions": [
-     "commissions.manage",
      "commissions.manage"
     ]
    },
@@ -15222,7 +15213,7 @@
   },
   "/api/v1/commissions/rules/{id}": {
    "get": {
-    "description": "Requires one of: `commissions.manage`, `commissions.manage`.",
+    "description": "Requires one of: `commissions.manage`.",
     "operationId": "CommissionRule_get",
     "parameters": [
      {
@@ -15276,7 +15267,6 @@
      "Commissions"
     ],
     "x-permissions": [
-     "commissions.manage",
      "commissions.manage"
     ]
    },
@@ -20101,7 +20091,7 @@
   },
   "/api/v1/vehicles": {
    "get": {
-    "description": "Requires one of: `fleet.manage`, `deliveries.read`, `fleet.manage`.",
+    "description": "Requires one of: `fleet.manage`, `deliveries.read`.",
     "operationId": "FleetVehicle_list",
     "parameters": [
      {
@@ -20230,8 +20220,7 @@
     ],
     "x-permissions": [
      "fleet.manage",
-     "deliveries.read",
-     "fleet.manage"
+     "deliveries.read"
     ]
    },
    "post": {
@@ -20336,7 +20325,7 @@
   },
   "/api/v1/vehicles/{id}": {
    "get": {
-    "description": "Requires one of: `fleet.manage`, `deliveries.read`, `fleet.manage`.",
+    "description": "Requires one of: `fleet.manage`, `deliveries.read`.",
     "operationId": "FleetVehicle_get",
     "parameters": [
      {
@@ -20391,8 +20380,7 @@
     ],
     "x-permissions": [
      "fleet.manage",
-     "deliveries.read",
-     "fleet.manage"
+     "deliveries.read"
     ]
    },
    "patch": {
@@ -21200,7 +21188,7 @@
   },
   "/api/v1/service-categories": {
    "get": {
-    "description": "Requires one of: `catalog.moderate`, `services.read`, `services.manage`, `catalog.moderate`.",
+    "description": "Requires one of: `catalog.moderate`, `services.read`, `services.manage`.",
     "operationId": "ServiceCategory_list",
     "parameters": [
      {
@@ -21330,8 +21318,7 @@
     "x-permissions": [
      "catalog.moderate",
      "services.read",
-     "services.manage",
-     "catalog.moderate"
+     "services.manage"
     ]
    },
    "post": {
@@ -21441,7 +21428,7 @@
   },
   "/api/v1/service-categories/{id}": {
    "get": {
-    "description": "Requires one of: `catalog.moderate`, `services.read`, `services.manage`, `catalog.moderate`.",
+    "description": "Requires one of: `catalog.moderate`, `services.read`, `services.manage`.",
     "operationId": "ServiceCategory_get",
     "parameters": [
      {
@@ -21497,8 +21484,7 @@
     "x-permissions": [
      "catalog.moderate",
      "services.read",
-     "services.manage",
-     "catalog.moderate"
+     "services.manage"
     ]
    },
    "patch": {
@@ -33383,7 +33369,7 @@
   },
   "/api/v1/suppliers": {
    "get": {
-    "description": "Requires one of: `procurement.manage`, `procurement.manage`.",
+    "description": "Requires one of: `procurement.manage`.",
     "operationId": "Supplier_list",
     "parameters": [
      {
@@ -33511,7 +33497,6 @@
      "Procurement"
     ],
     "x-permissions": [
-     "procurement.manage",
      "procurement.manage"
     ]
    },
@@ -33613,7 +33598,7 @@
   },
   "/api/v1/suppliers/{id}": {
    "get": {
-    "description": "Requires one of: `procurement.manage`, `procurement.manage`.",
+    "description": "Requires one of: `procurement.manage`.",
     "operationId": "Supplier_get",
     "parameters": [
      {
@@ -33667,7 +33652,6 @@
      "Procurement"
     ],
     "x-permissions": [
-     "procurement.manage",
      "procurement.manage"
     ]
    },
@@ -35183,7 +35167,7 @@
   },
   "/api/v1/holidays": {
    "get": {
-    "description": "Requires one of: `subscriptions.read`, `subscriptions.manage`, `subscriptions.manage`.",
+    "description": "Requires one of: `subscriptions.read`, `subscriptions.manage`.",
     "operationId": "Holiday_list",
     "parameters": [
      {
@@ -35312,7 +35296,6 @@
     ],
     "x-permissions": [
      "subscriptions.read",
-     "subscriptions.manage",
      "subscriptions.manage"
     ]
    },
@@ -35393,7 +35376,7 @@
   },
   "/api/v1/holidays/{id}": {
    "get": {
-    "description": "Requires one of: `subscriptions.read`, `subscriptions.manage`, `subscriptions.manage`.",
+    "description": "Requires one of: `subscriptions.read`, `subscriptions.manage`.",
     "operationId": "Holiday_get",
     "parameters": [
      {
@@ -35448,7 +35431,6 @@
     ],
     "x-permissions": [
      "subscriptions.read",
-     "subscriptions.manage",
      "subscriptions.manage"
     ]
    },
@@ -37166,7 +37148,7 @@
   },
   "/api/v1/notification-templates": {
    "get": {
-    "description": "Requires one of: `notifications.manage`, `notifications.manage`.",
+    "description": "Requires one of: `notifications.manage`.",
     "operationId": "NotificationTemplate_list",
     "parameters": [
      {
@@ -37294,7 +37276,6 @@
      "Notifications"
     ],
     "x-permissions": [
-     "notifications.manage",
      "notifications.manage"
     ]
    },
@@ -37396,7 +37377,7 @@
   },
   "/api/v1/notification-templates/{id}": {
    "get": {
-    "description": "Requires one of: `notifications.manage`, `notifications.manage`.",
+    "description": "Requires one of: `notifications.manage`.",
     "operationId": "NotificationTemplate_get",
     "parameters": [
      {
@@ -37450,7 +37431,6 @@
      "Notifications"
     ],
     "x-permissions": [
-     "notifications.manage",
      "notifications.manage"
     ]
    },
@@ -38489,7 +38469,7 @@
   },
   "/api/v1/integrations": {
    "get": {
-    "description": "Requires one of: `platform.operate`, `platform.operate`.",
+    "description": "Requires one of: `platform.operate`.",
     "operationId": "IntegrationConfig_list",
     "parameters": [
      {
@@ -38617,7 +38597,6 @@
      "Platform operations"
     ],
     "x-permissions": [
-     "platform.operate",
      "platform.operate"
     ]
    },
@@ -38731,7 +38710,7 @@
   },
   "/api/v1/integrations/{id}": {
    "get": {
-    "description": "Requires one of: `platform.operate`, `platform.operate`.",
+    "description": "Requires one of: `platform.operate`.",
     "operationId": "IntegrationConfig_get",
     "parameters": [
      {
@@ -38785,7 +38764,6 @@
      "Platform operations"
     ],
     "x-permissions": [
-     "platform.operate",
      "platform.operate"
     ]
    },
@@ -38986,29 +38964,33 @@
    "Error": {
     "type": "object",
     "required": [
-     "error"
+     "statusCode",
+     "code",
+     "message",
+     "requestId",
+     "timestamp"
     ],
     "properties": {
-     "error": {
-      "type": "object",
-      "required": [
-       "code",
-       "message",
-       "requestId"
-      ],
-      "properties": {
-       "code": {
-        "type": "string",
-        "example": "OUT_OF_STOCK"
-       },
-       "message": {
-        "type": "string"
-       },
-       "details": {},
-       "requestId": {
-        "type": "string"
-       }
-      }
+     "statusCode": {
+      "type": "integer",
+      "example": 409
+     },
+     "code": {
+      "type": "string",
+      "example": "OUT_OF_STOCK"
+     },
+     "message": {
+      "type": "string"
+     },
+     "details": {
+      "description": "Field errors as [{ path, message }] or extra facts"
+     },
+     "requestId": {
+      "type": "string"
+     },
+     "timestamp": {
+      "type": "string",
+      "format": "date-time"
      }
     }
    },
