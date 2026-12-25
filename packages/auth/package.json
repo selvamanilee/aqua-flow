@@ -1,0 +1,16 @@
+{
+  "name": "@aquaflow/auth",
+  "version": "1.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src"
+  },
+  "peerDependencies": {"react": ">=19"},
+  "dependencies": {"@aquaflow/types": "workspace:*", "@aquaflow/api-client": "workspace:*", "@aquaflow/cache": "workspace:*"},
+  "devDependencies": {"@types/react": "^19.2.0", "react": "^19.2.9", "typescript": "5.9.3"}
+}

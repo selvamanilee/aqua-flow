@@ -1,0 +1,242 @@
+// AquaFlow schema: inventory domain. Tables and columns are snake_case in PostgreSQL.
+
+enum InventoryTxnType {
+  RECEIPT
+  ISSUE
+  RESERVE
+  RELEASE
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUSTMENT
+  DAMAGE
+  RETURN
+  PRODUCTION
+  SERVICE_USE
+  QUARANTINE
+}
+
+enum TransferStatus {
+  DRAFT
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+enum JarStatus {
+  IN_STOCK
+  WITH_CUSTOMER
+  DAMAGED
+  LOST
+  RETIRED
+}
+
+enum JarTxnType {
+  ISSUE
+  RETURN
+  DAMAGE
+  LOST
+}
+
+enum JarDepositType {
+  COLLECTED
+  REFUNDED
+  FORFEITED
+}
+
+model Inventory {
+  id           String         @id @default(uuid()) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  warehouseId  String         @map("warehouse_id") @db.Uuid
+  warehouse    Warehouse      @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  variantId    String         @map("variant_id") @db.Uuid
+  variant      ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  onHand       Int            @default(0) @map("on_hand")
+  reserved     Int            @default(0)
+  damaged      Int            @default(0)
+  reorderLevel Int            @default(0) @map("reorder_level")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([warehouseId, variantId])
+  @@index([tenantId])
+  @@index([variantId])
+  @@map("inventory")
+}
+
+model InventoryTransaction {
+  id            String           @id @default(uuid()) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  warehouseId   String           @map("warehouse_id") @db.Uuid
+  warehouse     Warehouse        @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  variantId     String           @map("variant_id") @db.Uuid
+  variant       ProductVariant   @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  type          InventoryTxnType
+  quantity      Int
+  onHandAfter   Int              @map("on_hand_after")
+  reservedAfter Int              @map("reserved_after")
+  referenceType String?          @map("reference_type")
+  referenceId   String?          @map("reference_id") @db.Uuid
+  remarks       String?
+  createdById   String?          @map("created_by_id") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([warehouseId])
+  @@index([variantId])
+  @@index([tenantId, createdAt])
+  @@index([referenceType, referenceId])
+  @@map("inventory_transactions")
+}
+
+model StockTransfer {
+  id              String         @id @default(uuid()) @db.Uuid
+  tenantId        String         @map("tenant_id") @db.Uuid
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  fromWarehouseId String         @map("from_warehouse_id") @db.Uuid
+  fromWarehouse   Warehouse      @relation("StockTransfer_fromWarehouse", fields: [fromWarehouseId], references: [id], onDelete: Restrict)
+  toWarehouseId   String         @map("to_warehouse_id") @db.Uuid
+  toWarehouse     Warehouse      @relation("StockTransfer_toWarehouse", fields: [toWarehouseId], references: [id], onDelete: Restrict)
+  transferNo      String         @map("transfer_no")
+  status          TransferStatus @default(DRAFT)
+  remarks         String?
+  shippedAt       DateTime?      @map("shipped_at") @db.Timestamptz(3)
+  receivedAt      DateTime?      @map("received_at") @db.Timestamptz(3)
+  createdById     String?        @map("created_by_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  stockTransferItems StockTransferItem[]
+
+  @@unique([tenantId, transferNo])
+  @@index([fromWarehouseId])
+  @@index([toWarehouseId])
+  @@map("stock_transfers")
+}
+
+model StockTransferItem {
+  id          String         @id @default(uuid()) @db.Uuid
+  transferId  String         @map("transfer_id") @db.Uuid
+  transfer    StockTransfer  @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  variantId   String         @map("variant_id") @db.Uuid
+  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  quantity    Int
+  receivedQty Int            @default(0) @map("received_qty")
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([transferId])
+  @@index([variantId])
+  @@map("stock_transfer_items")
+}
+
+model JarAsset {
+  id          String     @id @default(uuid()) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  tenant      Tenant     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  warehouseId String?    @map("warehouse_id") @db.Uuid
+  warehouse   Warehouse? @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  customerId  String?    @map("customer_id") @db.Uuid
+  customer    Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  code        String
+  status      JarStatus  @default(IN_STOCK)
+  fillCount   Int        @default(0) @map("fill_count")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  damagedAssets DamagedAsset[]
+
+  @@unique([tenantId, code])
+  @@index([warehouseId])
+  @@index([customerId])
+  @@map("jar_assets")
+}
+
+model JarAllocation {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customerId    String   @map("customer_id") @db.Uuid
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  issued        Int      @default(0)
+  returned      Int      @default(0)
+  lostOrDamaged Int      @default(0) @map("lost_or_damaged")
+  outstanding   Int      @default(0)
+  depositHeld   Decimal  @default(0) @map("deposit_held") @db.Decimal(14, 2)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  jarTransactions JarTransaction[]
+  jarDeposits     JarDeposit[]
+
+  @@unique([tenantId, customerId])
+  @@index([customerId])
+  @@map("jar_allocations")
+}
+
+model JarTransaction {
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  allocationId  String        @map("allocation_id") @db.Uuid
+  allocation    JarAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  type          JarTxnType
+  quantity      Int
+  vendorOrderId String?       @map("vendor_order_id") @db.Uuid
+  jarAssetId    String?       @map("jar_asset_id") @db.Uuid
+  remarks       String?
+  createdById   String?       @map("created_by_id") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([allocationId])
+  @@map("jar_transactions")
+}
+
+model JarDeposit {
+  id            String         @id @default(uuid()) @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  customerId    String         @map("customer_id") @db.Uuid
+  customer      Customer       @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  allocationId  String         @map("allocation_id") @db.Uuid
+  allocation    JarAllocation  @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+  type          JarDepositType
+  amount        Decimal        @db.Decimal(14, 2)
+  vendorOrderId String?        @map("vendor_order_id") @db.Uuid
+  method        String?
+  createdById   String?        @map("created_by_id") @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([customerId])
+  @@index([allocationId])
+  @@map("jar_deposits")
+}
+
+model DamagedAsset {
+  id           String          @id @default(uuid()) @db.Uuid
+  tenantId     String          @map("tenant_id") @db.Uuid
+  tenant       Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  variantId    String?         @map("variant_id") @db.Uuid
+  variant      ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  jarAssetId   String?         @map("jar_asset_id") @db.Uuid
+  jarAsset     JarAsset?       @relation(fields: [jarAssetId], references: [id], onDelete: SetNull)
+  customerId   String?         @map("customer_id") @db.Uuid
+  customer     Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  quantity     Int
+  reason       String
+  chargeAmount Decimal         @default(0) @map("charge_amount") @db.Decimal(14, 2)
+  reportedById String?         @map("reported_by_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([variantId])
+  @@index([jarAssetId])
+  @@index([customerId])
+  @@map("damaged_assets")
+}

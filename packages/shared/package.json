@@ -1,0 +1,17 @@
+{
+  "name": "@aquaflow/shared",
+  "version": "1.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "jest",
+    "test:unit": "jest"
+  },
+  "dependencies": {"@aquaflow/types": "workspace:*"},
+  "devDependencies": {"@types/jest": "^30.0.0", "jest": "^30.5.2", "ts-jest": "^29.4.15", "@types/node": "^22.20.8", "typescript": "5.9.3"}
+}

@@ -1,0 +1,279 @@
+// AquaFlow schema: vendor domain. Tables and columns are snake_case in PostgreSQL.
+
+enum VendorStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  ACTIVE
+  REJECTED
+  SUSPENDED
+}
+
+enum DocumentStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum BankStatus {
+  PENDING
+  VERIFIED
+  FAILED
+}
+
+enum ServiceAreaKind {
+  DELIVERY
+  RO_SERVICE
+}
+
+enum ComplianceStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  EXPIRED
+  SUPERSEDED
+}
+
+enum LegalReviewStatus {
+  PENDING_LEGAL_REVIEW
+  CONFIRMED
+  NOT_APPLICABLE
+}
+
+enum RenewalStatus {
+  UPCOMING
+  OVERDUE
+  RENEWED
+}
+
+model Vendor {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenantId       String       @unique @map("tenant_id") @db.Uuid
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  code           String       @unique
+  displayName    String       @map("display_name")
+  slug           String       @unique
+  businessType   BusinessType @map("business_type")
+  isIndividual   Boolean      @default(false) @map("is_individual")
+  status         VendorStatus @default(DRAFT)
+  submittedAt    DateTime?    @map("submitted_at") @db.Timestamptz(3)
+  approvedAt     DateTime?    @map("approved_at") @db.Timestamptz(3)
+  activatedAt    DateTime?    @map("activated_at") @db.Timestamptz(3)
+  statusReason   String?      @map("status_reason")
+  commissionRate Decimal?     @map("commission_rate") @db.Decimal(5, 2)
+  ratingSum      Int          @default(0) @map("rating_sum")
+  ratingCount    Int          @default(0) @map("rating_count")
+  ledgerBalance  Decimal      @default(0) @map("ledger_balance") @db.Decimal(14, 2)
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vendorProfile             VendorProfile?
+  vendorDocuments           VendorDocument[]
+  vendorApprovals           VendorApproval[]
+  vendorBankAccounts        VendorBankAccount[]
+  vendorServiceAreas        VendorServiceArea[]
+  vendorComplianceDocuments VendorComplianceDocument[]
+  products                  Product[]
+  vendorOrders              VendorOrder[]
+  commissions               Commission[]
+  ledger                    VendorLedger[]
+  sellerAccount             SellerAccount?
+  settlements               Settlement[]
+  serviceProducts           ServiceProduct[]
+  serviceBookings           ServiceBooking[]
+  amcPlans                  AmcPlan[]
+  amcContracts              AmcContract[]
+  subscriptions             Subscription[]
+
+  @@index([status])
+  @@map("vendors")
+}
+
+model VendorProfile {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  vendorId          String   @unique @map("vendor_id") @db.Uuid
+  vendor            Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  description       String?
+  logoKey           String?  @map("logo_key")
+  contactName       String?  @map("contact_name")
+  contactEmail      String?  @map("contact_email")
+  contactPhone      String?  @map("contact_phone")
+  yearEstablished   Int?     @map("year_established")
+  minOrderAmount    Decimal  @default(0) @map("min_order_amount") @db.Decimal(14, 2)
+  deliveryFee       Decimal  @default(0) @map("delivery_fee") @db.Decimal(14, 2)
+  freeDeliveryAbove Decimal? @map("free_delivery_above") @db.Decimal(14, 2)
+  leadTimeHours     Int      @default(24) @map("lead_time_hours")
+  acceptsCod        Boolean  @default(true) @map("accepts_cod")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@map("vendor_profiles")
+}
+
+model VendorDocument {
+  id              String         @id @default(uuid()) @db.Uuid
+  tenantId        String         @map("tenant_id") @db.Uuid
+  vendorId        String         @map("vendor_id") @db.Uuid
+  vendor          Vendor         @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  docType         String         @map("doc_type")
+  docNumber       String?        @map("doc_number")
+  fileId          String?        @map("file_id") @db.Uuid
+  status          DocumentStatus @default(PENDING)
+  reviewedById    String?        @map("reviewed_by_id") @db.Uuid
+  reviewedAt      DateTime?      @map("reviewed_at") @db.Timestamptz(3)
+  rejectionReason String?        @map("rejection_reason")
+  expiresAt       DateTime?      @map("expires_at") @db.Date
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([vendorId, docType])
+  @@index([tenantId])
+  @@map("vendor_documents")
+}
+
+model VendorApproval {
+  id         String       @id @default(uuid()) @db.Uuid
+  tenantId   String       @map("tenant_id") @db.Uuid
+  vendorId   String       @map("vendor_id") @db.Uuid
+  vendor     Vendor       @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  fromStatus VendorStatus @map("from_status")
+  toStatus   VendorStatus @map("to_status")
+  actorId    String?      @map("actor_id") @db.Uuid
+  remarks    String?
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([vendorId])
+  @@map("vendor_approvals")
+}
+
+model VendorBankAccount {
+  id                 String     @id @default(uuid()) @db.Uuid
+  tenantId           String     @map("tenant_id") @db.Uuid
+  vendorId           String     @map("vendor_id") @db.Uuid
+  vendor             Vendor     @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  accountHolder      String     @map("account_holder")
+  accountNumberEnc   String     @map("account_number_enc")
+  accountLast4       String     @map("account_last4")
+  ifsc               String
+  bankName           String     @map("bank_name")
+  status             BankStatus @default(PENDING)
+  verificationMethod String?    @map("verification_method")
+  verificationRef    String?    @map("verification_ref")
+  verifiedById       String?    @map("verified_by_id") @db.Uuid
+  verifiedAt         DateTime?  @map("verified_at") @db.Timestamptz(3)
+  isPrimary          Boolean    @default(true) @map("is_primary")
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([vendorId])
+  @@map("vendor_bank_accounts")
+}
+
+model VendorServiceArea {
+  id         String          @id @default(uuid()) @db.Uuid
+  tenantId   String          @map("tenant_id") @db.Uuid
+  vendorId   String          @map("vendor_id") @db.Uuid
+  vendor     Vendor          @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  postalCode String          @map("postal_code")
+  city       String?
+  kind       ServiceAreaKind
+  active     Boolean         @default(true)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([vendorId, postalCode, kind])
+  @@index([tenantId])
+  @@index([postalCode, kind])
+  @@map("vendor_service_areas")
+}
+
+model VendorComplianceRequirement {
+  id                String            @id @default(uuid()) @db.Uuid
+  code              String
+  name              String
+  description       String?
+  businessType      BusinessType      @map("business_type")
+  country           String            @default("IN")
+  state             String            @default("*")
+  mandatory         Boolean           @default(true)
+  validityMonths    Int?              @map("validity_months")
+  reminderDays      Int[]             @default([]) @map("reminder_days")
+  legalBasis        String?           @map("legal_basis")
+  legalReviewStatus LegalReviewStatus @default(PENDING_LEGAL_REVIEW) @map("legal_review_status")
+  active            Boolean           @default(true)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vendorComplianceDocuments VendorComplianceDocument[]
+
+  @@unique([code, businessType, country, state])
+  @@map("vendor_compliance_requirements")
+}
+
+model VendorComplianceDocument {
+  id             String                      @id @default(uuid()) @db.Uuid
+  tenantId       String                      @map("tenant_id") @db.Uuid
+  vendorId       String                      @map("vendor_id") @db.Uuid
+  vendor         Vendor                      @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  requirementId  String                      @map("requirement_id") @db.Uuid
+  requirement    VendorComplianceRequirement @relation(fields: [requirementId], references: [id], onDelete: Restrict)
+  documentNumber String?                     @map("document_number")
+  fileId         String                      @map("file_id") @db.Uuid
+  issuedAt       DateTime?                   @map("issued_at") @db.Date
+  expiresAt      DateTime?                   @map("expires_at") @db.Date
+  status         ComplianceStatus            @default(SUBMITTED)
+  version        Int                         @default(1)
+  submittedById  String                      @map("submitted_by_id") @db.Uuid
+  decidedAt      DateTime?                   @map("decided_at") @db.Timestamptz(3)
+  createdAt      DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  complianceReviews ComplianceReview[]
+  complianceRenewal ComplianceRenewal?
+
+  @@unique([vendorId, requirementId, version])
+  @@index([tenantId])
+  @@index([requirementId])
+  @@index([status, expiresAt])
+  @@map("vendor_compliance_documents")
+}
+
+model ComplianceReview {
+  id         String                   @id @default(uuid()) @db.Uuid
+  tenantId   String                   @map("tenant_id") @db.Uuid
+  documentId String                   @map("document_id") @db.Uuid
+  document   VendorComplianceDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  reviewerId String                   @map("reviewer_id") @db.Uuid
+  decision   ComplianceStatus
+  remarks    String?
+  createdAt  DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([documentId])
+  @@map("compliance_reviews")
+}
+
+model ComplianceRenewal {
+  id            String                   @id @default(uuid()) @db.Uuid
+  tenantId      String                   @map("tenant_id") @db.Uuid
+  documentId    String                   @unique @map("document_id") @db.Uuid
+  document      VendorComplianceDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  dueAt         DateTime                 @map("due_at") @db.Date
+  status        RenewalStatus            @default(UPCOMING)
+  remindersSent Int[]                    @default([]) @map("reminders_sent")
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([status, dueAt])
+  @@map("compliance_renewals")
+}

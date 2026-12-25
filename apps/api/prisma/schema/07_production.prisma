@@ -1,0 +1,259 @@
+// AquaFlow schema: production domain. Tables and columns are snake_case in PostgreSQL.
+
+enum ProductionStatus {
+  PLANNED
+  IN_PROGRESS
+  QC_PENDING
+  QUARANTINED
+  RELEASED
+  REJECTED
+  CANCELLED
+}
+
+enum ParameterKind {
+  PHYSICAL
+  CHEMICAL
+  MICROBIOLOGICAL
+}
+
+enum InspectionResult {
+  PASSED
+  FAILED
+}
+
+model ProductionUnit {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  warehouseId String    @map("warehouse_id") @db.Uuid
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  name        String
+  code        String
+  licenceNo   String?   @map("licence_no")
+  capacityLpd Int?      @map("capacity_lpd")
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  productionLines ProductionLine[]
+
+  @@unique([tenantId, code])
+  @@index([warehouseId])
+  @@map("production_units")
+}
+
+model ProductionLine {
+  id              String         @id @default(uuid()) @db.Uuid
+  tenantId        String         @map("tenant_id") @db.Uuid
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  unitId          String         @map("unit_id") @db.Uuid
+  unit            ProductionUnit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  name            String
+  code            String
+  capacityPerHour Int?           @map("capacity_per_hour")
+  active          Boolean        @default(true)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  productionBatches ProductionBatch[]
+
+  @@unique([tenantId, code])
+  @@index([unitId])
+  @@map("production_lines")
+}
+
+model RawMaterial {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  name         String
+  code         String
+  uom          String
+  stockQty     Decimal  @default(0) @map("stock_qty") @db.Decimal(14, 3)
+  reorderLevel Decimal  @default(0) @map("reorder_level") @db.Decimal(14, 3)
+  unitCost     Decimal  @default(0) @map("unit_cost") @db.Decimal(14, 2)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  productionInputs   ProductionInput[]
+  purchaseOrderItems PurchaseOrderItem[]
+
+  @@unique([tenantId, code])
+  @@map("raw_materials")
+}
+
+model ProductionBatch {
+  id            String           @id @default(uuid()) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  lineId        String           @map("line_id") @db.Uuid
+  line          ProductionLine   @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  variantId     String           @map("variant_id") @db.Uuid
+  variant       ProductVariant   @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  batchNo       String           @map("batch_no")
+  status        ProductionStatus @default(PLANNED)
+  plannedQty    Int              @map("planned_qty")
+  goodQty       Int              @default(0) @map("good_qty")
+  rejectedQty   Int              @default(0) @map("rejected_qty")
+  sourceWater   String?          @map("source_water")
+  shelfLifeDays Int              @default(180) @map("shelf_life_days")
+  startedAt     DateTime?        @map("started_at") @db.Timestamptz(3)
+  completedAt   DateTime?        @map("completed_at") @db.Timestamptz(3)
+  releasedAt    DateTime?        @map("released_at") @db.Timestamptz(3)
+  statusReason  String?          @map("status_reason")
+  createdById   String?          @map("created_by_id") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  productBatches       ProductBatch[]
+  productionInputs     ProductionInput[]
+  productionOutputs    ProductionOutput[]
+  qualityInspections   QualityInspection[]
+  qualityCertificates  QualityCertificate[]
+  productionRejections ProductionRejection[]
+
+  @@unique([tenantId, batchNo])
+  @@index([lineId])
+  @@index([variantId])
+  @@index([tenantId, status])
+  @@map("production_batches")
+}
+
+model ProductionInput {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  batchId       String          @map("batch_id") @db.Uuid
+  batch         ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  rawMaterialId String          @map("raw_material_id") @db.Uuid
+  rawMaterial   RawMaterial     @relation(fields: [rawMaterialId], references: [id], onDelete: Restrict)
+  quantity      Decimal         @db.Decimal(14, 3)
+  unitCost      Decimal         @map("unit_cost") @db.Decimal(14, 2)
+  lotNo         String?         @map("lot_no")
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([batchId])
+  @@index([rawMaterialId])
+  @@map("production_inputs")
+}
+
+model ProductionOutput {
+  id          String          @id @default(uuid()) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  batchId     String          @map("batch_id") @db.Uuid
+  batch       ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  warehouseId String          @map("warehouse_id") @db.Uuid
+  warehouse   Warehouse       @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  goodQty     Int             @map("good_qty")
+  rejectedQty Int             @default(0) @map("rejected_qty")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([batchId])
+  @@index([warehouseId])
+  @@map("production_outputs")
+}
+
+model QualityParameter {
+  id        String        @id @default(uuid()) @db.Uuid
+  tenantId  String        @map("tenant_id") @db.Uuid
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  code      String
+  name      String
+  unit      String?
+  kind      ParameterKind
+  minValue  Decimal?      @map("min_value") @db.Decimal(12, 4)
+  maxValue  Decimal?      @map("max_value") @db.Decimal(12, 4)
+  mandatory Boolean       @default(true)
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  qualityMeasurements QualityMeasurement[]
+
+  @@unique([tenantId, code])
+  @@map("quality_parameters")
+}
+
+model QualityInspection {
+  id           String           @id @default(uuid()) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  batchId      String           @map("batch_id") @db.Uuid
+  batch        ProductionBatch  @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  inspectionNo String           @map("inspection_no")
+  result       InspectionResult
+  inspectorId  String           @map("inspector_id") @db.Uuid
+  inspectedAt  DateTime         @map("inspected_at") @db.Timestamptz(3)
+  remarks      String?
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  qualityMeasurements QualityMeasurement[]
+  qualityCertificate  QualityCertificate?
+
+  @@unique([tenantId, inspectionNo])
+  @@index([batchId])
+  @@map("quality_inspections")
+}
+
+model QualityMeasurement {
+  id           String            @id @default(uuid()) @db.Uuid
+  inspectionId String            @map("inspection_id") @db.Uuid
+  inspection   QualityInspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+  parameterId  String            @map("parameter_id") @db.Uuid
+  parameter    QualityParameter  @relation(fields: [parameterId], references: [id], onDelete: Restrict)
+  value        Decimal           @db.Decimal(12, 4)
+  passed       Boolean
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([inspectionId, parameterId])
+  @@index([parameterId])
+  @@map("quality_measurements")
+}
+
+model QualityCertificate {
+  id            String            @id @default(uuid()) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  batchId       String            @map("batch_id") @db.Uuid
+  batch         ProductionBatch   @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  inspectionId  String            @unique @map("inspection_id") @db.Uuid
+  inspection    QualityInspection @relation(fields: [inspectionId], references: [id], onDelete: Restrict)
+  certificateNo String            @unique @map("certificate_no")
+  issuedAt      DateTime          @map("issued_at") @db.Date
+  revokedAt     DateTime?         @map("revoked_at") @db.Timestamptz(3)
+  fileId        String?           @map("file_id") @db.Uuid
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  productQualityDocuments ProductQualityDocument[]
+
+  @@index([tenantId])
+  @@index([batchId])
+  @@map("quality_certificates")
+}
+
+model ProductionRejection {
+  id          String          @id @default(uuid()) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  tenant      Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  batchId     String          @map("batch_id") @db.Uuid
+  batch       ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  quantity    Int
+  reason      String
+  disposition String
+  decidedById String?         @map("decided_by_id") @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([batchId])
+  @@map("production_rejections")
+}

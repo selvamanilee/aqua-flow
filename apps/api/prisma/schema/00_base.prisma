@@ -1,0 +1,11 @@
+// AquaFlow database. PostgreSQL is the single source of truth for every module.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}

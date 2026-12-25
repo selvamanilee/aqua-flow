@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "rootDir": ".", "outDir": "dist", "emitDecoratorMetadata": true, "experimentalDecorators": true, "strictPropertyInitialization": false, "declaration": false, "declarationMap": false, "types": ["node", "jest", "multer"], "incremental": true, "tsBuildInfoFile": "node_modules/.cache/tsbuildinfo" },
+  "include": ["src", "test"]
+}

@@ -1,0 +1,546 @@
+// AquaFlow schema: distribution domain. Tables and columns are snake_case in PostgreSQL.
+
+enum RelationshipStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  TERMINATED
+}
+
+enum DistributionStatus {
+  SUBMITTED
+  APPROVED
+  PARTIALLY_DISPATCHED
+  DISPATCHED
+  RECEIVED
+  CLOSED
+  REJECTED
+  CANCELLED
+}
+
+enum DispatchStatus {
+  PLANNED
+  IN_TRANSIT
+  DELIVERED
+  RECEIVED
+  CANCELLED
+}
+
+enum PartnerKind {
+  PARTNER
+  DRIVER
+}
+
+enum PartnerStatus {
+  PENDING_VERIFICATION
+  VERIFIED
+  SUSPENDED
+  REJECTED
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+  RETIRED
+}
+
+enum DeliveryStatus {
+  ASSIGNED
+  ACCEPTED
+  DECLINED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  FAILED
+  RETURNED
+  CANCELLED
+}
+
+enum ProofKind {
+  OTP
+  PHOTO
+  SIGNATURE
+}
+
+enum StopKind {
+  PICKUP
+  DROP
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SENT
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model DistributorRelationship {
+  id               String             @id @default(uuid()) @db.Uuid
+  supplierTenantId String             @map("supplier_tenant_id") @db.Uuid
+  supplierTenant   Tenant             @relation("DistributorRelationship_supplierTenant", fields: [supplierTenantId], references: [id], onDelete: Restrict)
+  buyerTenantId    String             @map("buyer_tenant_id") @db.Uuid
+  buyerTenant      Tenant             @relation("DistributorRelationship_buyerTenant", fields: [buyerTenantId], references: [id], onDelete: Restrict)
+  status           RelationshipStatus @default(PENDING)
+  creditLimit      Decimal            @default(0) @map("credit_limit") @db.Decimal(14, 2)
+  outstanding      Decimal            @default(0) @db.Decimal(14, 2)
+  paymentTermsDays Int                @default(15) @map("payment_terms_days")
+  discountPct      Decimal            @default(0) @map("discount_pct") @db.Decimal(5, 2)
+  requestedById    String?            @map("requested_by_id") @db.Uuid
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  distributionOrders DistributionOrder[]
+
+  @@unique([supplierTenantId, buyerTenantId])
+  @@index([buyerTenantId])
+  @@map("distributor_relationships")
+}
+
+model DistributionOrder {
+  id               String                  @id @default(uuid()) @db.Uuid
+  supplierTenantId String                  @map("supplier_tenant_id") @db.Uuid
+  supplierTenant   Tenant                  @relation("DistributionOrder_supplierTenant", fields: [supplierTenantId], references: [id], onDelete: Restrict)
+  buyerTenantId    String                  @map("buyer_tenant_id") @db.Uuid
+  buyerTenant      Tenant                  @relation("DistributionOrder_buyerTenant", fields: [buyerTenantId], references: [id], onDelete: Restrict)
+  relationshipId   String                  @map("relationship_id") @db.Uuid
+  relationship     DistributorRelationship @relation(fields: [relationshipId], references: [id], onDelete: Restrict)
+  fromWarehouseId  String?                 @map("from_warehouse_id") @db.Uuid
+  fromWarehouse    Warehouse?              @relation("DistributionOrder_fromWarehouse", fields: [fromWarehouseId], references: [id], onDelete: SetNull)
+  toWarehouseId    String                  @map("to_warehouse_id") @db.Uuid
+  toWarehouse      Warehouse               @relation("DistributionOrder_toWarehouse", fields: [toWarehouseId], references: [id], onDelete: Restrict)
+  orderNo          String                  @unique @map("order_no")
+  status           DistributionStatus      @default(SUBMITTED)
+  requestedDate    DateTime?               @map("requested_date") @db.Date
+  subtotal         Decimal                 @db.Decimal(14, 2)
+  taxTotal         Decimal                 @map("tax_total") @db.Decimal(14, 2)
+  total            Decimal                 @db.Decimal(14, 2)
+  remarks          String?
+  statusReason     String?                 @map("status_reason")
+  approvedAt       DateTime?               @map("approved_at") @db.Timestamptz(3)
+  createdById      String?                 @map("created_by_id") @db.Uuid
+  createdAt        DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime                @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  distributionOrderItems DistributionOrderItem[]
+  dispatches             Dispatch[]
+
+  @@index([relationshipId])
+  @@index([fromWarehouseId])
+  @@index([toWarehouseId])
+  @@index([supplierTenantId, status])
+  @@index([buyerTenantId, status])
+  @@map("distribution_orders")
+}
+
+model DistributionOrderItem {
+  id            String            @id @default(uuid()) @db.Uuid
+  orderId       String            @map("order_id") @db.Uuid
+  order         DistributionOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId     String            @map("variant_id") @db.Uuid
+  variant       ProductVariant    @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  description   String
+  quantity      Int
+  dispatchedQty Int               @default(0) @map("dispatched_qty")
+  receivedQty   Int               @default(0) @map("received_qty")
+  damagedQty    Int               @default(0) @map("damaged_qty")
+  unitPrice     Decimal           @map("unit_price") @db.Decimal(14, 2)
+  gstRate       Decimal           @map("gst_rate") @db.Decimal(5, 2)
+  taxAmount     Decimal           @map("tax_amount") @db.Decimal(14, 2)
+  lineTotal     Decimal           @map("line_total") @db.Decimal(14, 2)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  dispatchItems DispatchItem[]
+
+  @@index([orderId])
+  @@index([variantId])
+  @@map("distribution_order_items")
+}
+
+model DistributionRoute {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  name        String
+  code        String
+  postalCodes String[] @default([]) @map("postal_codes")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  distributionStops DistributionStop[]
+  dispatches        Dispatch[]
+
+  @@unique([tenantId, code])
+  @@map("distribution_routes")
+}
+
+model DistributionStop {
+  id            String            @id @default(uuid()) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  routeId       String            @map("route_id") @db.Uuid
+  route         DistributionRoute @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  sequence      Int
+  name          String
+  postalCode    String?           @map("postal_code")
+  buyerTenantId String?           @map("buyer_tenant_id") @db.Uuid
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([routeId, sequence])
+  @@index([tenantId])
+  @@map("distribution_stops")
+}
+
+model Dispatch {
+  id               String             @id @default(uuid()) @db.Uuid
+  supplierTenantId String             @map("supplier_tenant_id") @db.Uuid
+  supplierTenant   Tenant             @relation("Dispatch_supplierTenant", fields: [supplierTenantId], references: [id], onDelete: Restrict)
+  buyerTenantId    String             @map("buyer_tenant_id") @db.Uuid
+  buyerTenant      Tenant             @relation("Dispatch_buyerTenant", fields: [buyerTenantId], references: [id], onDelete: Restrict)
+  orderId          String             @map("order_id") @db.Uuid
+  order            DistributionOrder  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  routeId          String?            @map("route_id") @db.Uuid
+  route            DistributionRoute? @relation(fields: [routeId], references: [id], onDelete: SetNull)
+  vehicleId        String?            @map("vehicle_id") @db.Uuid
+  vehicle          FleetVehicle?      @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  driverId         String?            @map("driver_id") @db.Uuid
+  driver           DeliveryPartner?   @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  dispatchNo       String             @unique @map("dispatch_no")
+  challanNo        String             @unique @map("challan_no")
+  status           DispatchStatus     @default(PLANNED)
+  plannedDate      DateTime           @map("planned_date") @db.Date
+  dispatchedAt     DateTime?          @map("dispatched_at") @db.Timestamptz(3)
+  deliveredAt      DateTime?          @map("delivered_at") @db.Timestamptz(3)
+  receivedByName   String?            @map("received_by_name")
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  dispatchItems DispatchItem[]
+  goodsReceipt  GoodsReceipt?
+
+  @@index([supplierTenantId])
+  @@index([buyerTenantId])
+  @@index([orderId])
+  @@index([routeId])
+  @@index([vehicleId])
+  @@index([driverId])
+  @@map("dispatches")
+}
+
+model DispatchItem {
+  id          String                @id @default(uuid()) @db.Uuid
+  dispatchId  String                @map("dispatch_id") @db.Uuid
+  dispatch    Dispatch              @relation(fields: [dispatchId], references: [id], onDelete: Cascade)
+  orderItemId String                @map("order_item_id") @db.Uuid
+  orderItem   DistributionOrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  variantId   String                @map("variant_id") @db.Uuid
+  variant     ProductVariant        @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  quantity    Int
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  goodsReceiptItem GoodsReceiptItem?
+
+  @@index([dispatchId])
+  @@index([orderItemId])
+  @@index([variantId])
+  @@map("dispatch_items")
+}
+
+model GoodsReceipt {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  dispatchId   String    @unique @map("dispatch_id") @db.Uuid
+  dispatch     Dispatch  @relation(fields: [dispatchId], references: [id], onDelete: Restrict)
+  warehouseId  String    @map("warehouse_id") @db.Uuid
+  warehouse    Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  receiptNo    String    @unique @map("receipt_no")
+  receivedById String    @map("received_by_id") @db.Uuid
+  remarks      String?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  goodsReceiptItems GoodsReceiptItem[]
+
+  @@index([tenantId])
+  @@index([warehouseId])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptItem {
+  id             String         @id @default(uuid()) @db.Uuid
+  goodsReceiptId String         @map("goods_receipt_id") @db.Uuid
+  goodsReceipt   GoodsReceipt   @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  dispatchItemId String         @unique @map("dispatch_item_id") @db.Uuid
+  dispatchItem   DispatchItem   @relation(fields: [dispatchItemId], references: [id], onDelete: Restrict)
+  variantId      String         @map("variant_id") @db.Uuid
+  variant        ProductVariant @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  receivedQty    Int            @map("received_qty")
+  damagedQty     Int            @default(0) @map("damaged_qty")
+  shortQty       Int            @default(0) @map("short_qty")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([goodsReceiptId])
+  @@index([variantId])
+  @@map("goods_receipt_items")
+}
+
+model Supplier {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @map("tenant_id") @db.Uuid
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  name             String
+  contactName      String?  @map("contact_name")
+  phone            String?
+  email            String?
+  gstin            String?
+  paymentTermsDays Int      @default(30) @map("payment_terms_days")
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  purchaseOrders PurchaseOrder[]
+
+  @@index([tenantId])
+  @@map("suppliers")
+}
+
+model PurchaseOrder {
+  id           String              @id @default(uuid()) @db.Uuid
+  tenantId     String              @map("tenant_id") @db.Uuid
+  tenant       Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  supplierId   String              @map("supplier_id") @db.Uuid
+  supplier     Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  warehouseId  String?             @map("warehouse_id") @db.Uuid
+  warehouse    Warehouse?          @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  orderNo      String              @map("order_no")
+  status       PurchaseOrderStatus @default(DRAFT)
+  expectedDate DateTime?           @map("expected_date") @db.Date
+  subtotal     Decimal             @db.Decimal(14, 2)
+  taxTotal     Decimal             @map("tax_total") @db.Decimal(14, 2)
+  total        Decimal             @db.Decimal(14, 2)
+  createdById  String?             @map("created_by_id") @db.Uuid
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  purchaseOrderItems PurchaseOrderItem[]
+
+  @@unique([tenantId, orderNo])
+  @@index([supplierId])
+  @@index([warehouseId])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id              String          @id @default(uuid()) @db.Uuid
+  purchaseOrderId String          @map("purchase_order_id") @db.Uuid
+  purchaseOrder   PurchaseOrder   @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  variantId       String?         @map("variant_id") @db.Uuid
+  variant         ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  rawMaterialId   String?         @map("raw_material_id") @db.Uuid
+  rawMaterial     RawMaterial?    @relation(fields: [rawMaterialId], references: [id], onDelete: SetNull)
+  description     String
+  quantity        Int
+  receivedQty     Int             @default(0) @map("received_qty")
+  unitPrice       Decimal         @map("unit_price") @db.Decimal(14, 2)
+  gstRate         Decimal         @map("gst_rate") @db.Decimal(5, 2)
+  lineTotal       Decimal         @map("line_total") @db.Decimal(14, 2)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([purchaseOrderId])
+  @@index([variantId])
+  @@index([rawMaterialId])
+  @@map("purchase_order_items")
+}
+
+model FleetVehicle {
+  id              String        @id @default(uuid()) @db.Uuid
+  tenantId        String        @map("tenant_id") @db.Uuid
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  registrationNo  String        @map("registration_no")
+  type            String
+  capacityKg      Int?          @map("capacity_kg")
+  capacityJars    Int?          @map("capacity_jars")
+  insuranceExpiry DateTime?     @map("insurance_expiry") @db.Date
+  status          VehicleStatus @default(AVAILABLE)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  dispatches          Dispatch[]
+  deliveryPartners    DeliveryPartner[]
+  deliveryAssignments DeliveryAssignment[]
+
+  @@unique([tenantId, registrationNo])
+  @@map("fleet_vehicles")
+}
+
+model DeliveryPartner {
+  id                  String        @id @default(uuid()) @db.Uuid
+  tenantId            String        @map("tenant_id") @db.Uuid
+  tenant              Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  userId              String?       @unique @map("user_id") @db.Uuid
+  user                User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  vehicleId           String?       @map("vehicle_id") @db.Uuid
+  vehicle             FleetVehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  code                String
+  kind                PartnerKind   @default(PARTNER)
+  fullName            String        @map("full_name")
+  phone               String
+  licenceNo           String?       @map("licence_no")
+  status              PartnerStatus @default(PENDING_VERIFICATION)
+  statusReason        String?       @map("status_reason")
+  feePerDelivery      Decimal       @default(30) @map("fee_per_delivery") @db.Decimal(14, 2)
+  accountHolder       String?       @map("account_holder")
+  accountNumberEnc    String?       @map("account_number_enc")
+  accountLast4        String?       @map("account_last4")
+  ifsc                String?
+  bankVerifiedAt      DateTime?     @map("bank_verified_at") @db.Timestamptz(3)
+  ledgerBalance       Decimal       @default(0) @map("ledger_balance") @db.Decimal(14, 2)
+  minPayout           Decimal       @default(200) @map("min_payout") @db.Decimal(14, 2)
+  deliveriesCompleted Int           @default(0) @map("deliveries_completed")
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  ledger                 DeliveryPartnerLedger[]
+  deliveryPartnerPayouts DeliveryPartnerPayout[]
+  dispatches             Dispatch[]
+  deliveryAssignments    DeliveryAssignment[]
+  deliveryFees           DeliveryFee[]
+
+  @@unique([tenantId, code])
+  @@index([vehicleId])
+  @@map("delivery_partners")
+}
+
+model DeliveryAssignment {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  vendorOrderId String          @map("vendor_order_id") @db.Uuid
+  vendorOrder   VendorOrder     @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  partnerId     String          @map("partner_id") @db.Uuid
+  partner       DeliveryPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  vehicleId     String?         @map("vehicle_id") @db.Uuid
+  vehicle       FleetVehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  assignmentNo  String          @unique @map("assignment_no")
+  status        DeliveryStatus  @default(ASSIGNED)
+  scheduledDate DateTime        @map("scheduled_date") @db.Date
+  slot          String?
+  sequence      Int             @default(0)
+  otpAttempts   Int             @default(0) @map("otp_attempts")
+  codAmount     Decimal         @default(0) @map("cod_amount") @db.Decimal(14, 2)
+  startedAt     DateTime?       @map("started_at") @db.Timestamptz(3)
+  completedAt   DateTime?       @map("completed_at") @db.Timestamptz(3)
+  failureReason String?         @map("failure_reason")
+  jarsCollected Int             @default(0) @map("jars_collected")
+  assignedById  String?         @map("assigned_by_id") @db.Uuid
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  deliveryStops     DeliveryStop[]
+  deliveryTrackings DeliveryTracking[]
+  deliveryProofs    DeliveryProof[]
+  deliveryReturn    DeliveryReturn?
+  deliveryFee       DeliveryFee?
+
+  @@index([tenantId])
+  @@index([vendorOrderId])
+  @@index([vehicleId])
+  @@index([partnerId, status, scheduledDate])
+  @@map("delivery_assignments")
+}
+
+model DeliveryStop {
+  id           String             @id @default(uuid()) @db.Uuid
+  tenantId     String             @map("tenant_id") @db.Uuid
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  assignmentId String             @map("assignment_id") @db.Uuid
+  assignment   DeliveryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  sequence     Int
+  kind         StopKind
+  address      Json
+  completedAt  DateTime?          @map("completed_at") @db.Timestamptz(3)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([assignmentId])
+  @@map("delivery_stops")
+}
+
+model DeliveryTracking {
+  id           String             @id @default(uuid()) @db.Uuid
+  tenantId     String             @map("tenant_id") @db.Uuid
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  assignmentId String             @map("assignment_id") @db.Uuid
+  assignment   DeliveryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  latitude     Decimal            @db.Decimal(9, 6)
+  longitude    Decimal            @db.Decimal(9, 6)
+  recordedAt   DateTime           @map("recorded_at") @db.Timestamptz(3)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([assignmentId])
+  @@map("delivery_tracking")
+}
+
+model DeliveryProof {
+  id           String             @id @default(uuid()) @db.Uuid
+  tenantId     String             @map("tenant_id") @db.Uuid
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  assignmentId String             @map("assignment_id") @db.Uuid
+  assignment   DeliveryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  kind         ProofKind
+  fileId       String?            @map("file_id") @db.Uuid
+  receivedBy   String?            @map("received_by")
+  capturedAt   DateTime           @map("captured_at") @db.Timestamptz(3)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([assignmentId])
+  @@map("delivery_proofs")
+}
+
+model DeliveryReturn {
+  id            String             @id @default(uuid()) @db.Uuid
+  tenantId      String             @map("tenant_id") @db.Uuid
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  assignmentId  String             @unique @map("assignment_id") @db.Uuid
+  assignment    DeliveryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  vendorOrderId String             @map("vendor_order_id") @db.Uuid
+  vendorOrder   VendorOrder        @relation(fields: [vendorOrderId], references: [id], onDelete: Restrict)
+  reason        String
+  restocked     Boolean            @default(false)
+  receivedById  String?            @map("received_by_id") @db.Uuid
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([vendorOrderId])
+  @@map("delivery_returns")
+}
+
+model DeliveryFee {
+  id           String             @id @default(uuid()) @db.Uuid
+  tenantId     String             @map("tenant_id") @db.Uuid
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  assignmentId String             @unique @map("assignment_id") @db.Uuid
+  assignment   DeliveryAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  partnerId    String             @map("partner_id") @db.Uuid
+  partner      DeliveryPartner    @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  amount       Decimal            @db.Decimal(14, 2)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([partnerId])
+  @@map("delivery_fees")
+}

@@ -1,0 +1,259 @@
+// AquaFlow schema: catalogue domain. Tables and columns are snake_case in PostgreSQL.
+
+enum CategoryKind {
+  WATER
+  PURIFIER
+  SPARE_PART
+  ACCESSORY
+}
+
+enum ProductType {
+  WATER_BOTTLE
+  WATER_JAR
+  RO_PURIFIER
+  FILTER
+  SPARE_PART
+  ACCESSORY
+}
+
+enum ProductStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  INACTIVE
+  REJECTED
+}
+
+enum PriceType {
+  RETAIL
+  WHOLESALE
+}
+
+enum LotStatus {
+  AVAILABLE
+  QUARANTINED
+  RECALLED
+  EXPIRED
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  HIDDEN
+}
+
+model Category {
+  id          String       @id @default(uuid()) @db.Uuid
+  parentId    String?      @map("parent_id") @db.Uuid
+  parent      Category?    @relation("Category_parent", fields: [parentId], references: [id], onDelete: SetNull)
+  name        String
+  slug        String       @unique
+  kind        CategoryKind
+  description String?
+  icon        String?
+  sortOrder   Int          @default(0) @map("sort_order")
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  children Category[] @relation("Category_parent")
+  products Product[]
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+model Product {
+  id              String        @id @default(uuid()) @db.Uuid
+  tenantId        String        @map("tenant_id") @db.Uuid
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  vendorId        String        @map("vendor_id") @db.Uuid
+  vendor          Vendor        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  categoryId      String        @map("category_id") @db.Uuid
+  category        Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  name            String
+  slug            String        @unique
+  description     String?
+  brand           String?
+  productType     ProductType   @map("product_type")
+  status          ProductStatus @default(DRAFT)
+  statusReason    String?       @map("status_reason")
+  hsnCode         String?       @map("hsn_code")
+  gstRate         Decimal       @default(18) @map("gst_rate") @db.Decimal(5, 2)
+  isReturnableJar Boolean       @default(false) @map("is_returnable_jar")
+  jarDeposit      Decimal       @default(0) @map("jar_deposit") @db.Decimal(14, 2)
+  attributes      Json          @default("{}")
+  ratingSum       Int           @default(0) @map("rating_sum")
+  ratingCount     Int           @default(0) @map("rating_count")
+  createdById     String?       @map("created_by_id") @db.Uuid
+  deletedAt       DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  productVariants         ProductVariant[]
+  productImages           ProductImage[]
+  productQualityDocuments ProductQualityDocument[]
+  productReviews          ProductReview[]
+  wishlistItems           WishlistItem[]
+
+  @@index([tenantId])
+  @@index([vendorId])
+  @@index([categoryId])
+  @@index([status, productType])
+  @@map("products")
+}
+
+model ProductVariant {
+  id              String          @id @default(uuid()) @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  productId       String          @map("product_id") @db.Uuid
+  product         Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sourceVariantId String?         @map("source_variant_id") @db.Uuid
+  sourceVariant   ProductVariant? @relation("ProductVariant_sourceVariant", fields: [sourceVariantId], references: [id], onDelete: SetNull)
+  sku             String
+  barcode         String?         @unique
+  name            String
+  volumeMl        Int?            @map("volume_ml")
+  packSize        Int             @default(1) @map("pack_size")
+  mrp             Decimal         @db.Decimal(14, 2)
+  active          Boolean         @default(true)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  resaleVariants         ProductVariant[]        @relation("ProductVariant_sourceVariant")
+  productPrices          ProductPrice[]
+  productInventory       ProductInventory?
+  productBatches         ProductBatch[]
+  cartItems              CartItem[]
+  orderItems             OrderItem[]
+  serviceQuotationItems  ServiceQuotationItem[]
+  servicePartUsages      ServicePartUsage[]
+  productionBatches      ProductionBatch[]
+  inventories            Inventory[]
+  inventoryTransactions  InventoryTransaction[]
+  stockTransferItems     StockTransferItem[]
+  damagedAssets          DamagedAsset[]
+  distributionOrderItems DistributionOrderItem[]
+  dispatchItems          DispatchItem[]
+  goodsReceiptItems      GoodsReceiptItem[]
+  purchaseOrderItems     PurchaseOrderItem[]
+  subscriptionItems      SubscriptionItem[]
+
+  @@unique([tenantId, sku])
+  @@index([productId])
+  @@index([sourceVariantId])
+  @@map("product_variants")
+}
+
+model ProductImage {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  fileId    String?  @map("file_id") @db.Uuid
+  url       String?
+  altText   String   @map("alt_text")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([productId])
+  @@map("product_images")
+}
+
+model ProductPrice {
+  id        String         @id @default(uuid()) @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  variantId String         @map("variant_id") @db.Uuid
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  priceType PriceType      @map("price_type")
+  minQty    Int            @default(1) @map("min_qty")
+  price     Decimal        @db.Decimal(14, 2)
+  validFrom DateTime?      @map("valid_from") @db.Timestamptz(3)
+  validTo   DateTime?      @map("valid_to") @db.Timestamptz(3)
+  active    Boolean        @default(true)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([variantId, priceType, minQty])
+  @@index([tenantId])
+  @@map("product_prices")
+}
+
+model ProductInventory {
+  id        String         @id @default(uuid()) @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  tenant    Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  variantId String         @unique @map("variant_id") @db.Uuid
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  available Int            @default(0)
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@map("product_inventory")
+}
+
+model ProductBatch {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @map("tenant_id") @db.Uuid
+  tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  variantId         String           @map("variant_id") @db.Uuid
+  variant           ProductVariant   @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  productionBatchId String?          @map("production_batch_id") @db.Uuid
+  productionBatch   ProductionBatch? @relation(fields: [productionBatchId], references: [id], onDelete: SetNull)
+  batchNo           String           @map("batch_no")
+  manufacturedAt    DateTime         @map("manufactured_at") @db.Date
+  expiresAt         DateTime?        @map("expires_at") @db.Date
+  quantity          Int
+  status            LotStatus        @default(AVAILABLE)
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  orderItems OrderItem[]
+
+  @@unique([tenantId, batchNo])
+  @@index([variantId])
+  @@index([productionBatchId])
+  @@map("product_batches")
+}
+
+model ProductQualityDocument {
+  id            String              @id @default(uuid()) @db.Uuid
+  tenantId      String              @map("tenant_id") @db.Uuid
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  productId     String              @map("product_id") @db.Uuid
+  product       Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  certificateId String?             @map("certificate_id") @db.Uuid
+  certificate   QualityCertificate? @relation(fields: [certificateId], references: [id], onDelete: SetNull)
+  title         String
+  fileId        String?             @map("file_id") @db.Uuid
+  isPublic      Boolean             @default(true) @map("is_public")
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([productId])
+  @@index([certificateId])
+  @@map("product_quality_documents")
+}
+
+model ProductReview {
+  id          String       @id @default(uuid()) @db.Uuid
+  productId   String       @map("product_id") @db.Uuid
+  product     Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  customerId  String       @map("customer_id") @db.Uuid
+  customer    Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  orderItemId String       @unique @map("order_item_id") @db.Uuid
+  orderItem   OrderItem    @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  rating      Int
+  title       String?
+  body        String?
+  status      ReviewStatus @default(PUBLISHED)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([productId])
+  @@index([customerId])
+  @@map("product_reviews")
+}

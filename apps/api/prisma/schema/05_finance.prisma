@@ -1,0 +1,556 @@
+// AquaFlow schema: finance domain. Tables and columns are snake_case in PostgreSQL.
+
+enum PaymentPurpose {
+  ORDER
+  SERVICE
+  AMC
+  DISTRIBUTION
+  WALLET_TOPUP
+}
+
+enum PaymentStatus {
+  PENDING
+  CAPTURED
+  FAILED
+  CANCELLED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum LedgerEntryType {
+  SALE
+  DELIVERY_INCOME
+  COMMISSION
+  SERVICE_INCOME
+  AMC_INCOME
+  JOB_EARNING
+  DELIVERY_EARNING
+  COD_COLLECTED
+  JAR_DEPOSIT
+  REFUND
+  ADJUSTMENT
+  PAYOUT
+  PAYOUT_REVERSAL
+}
+
+enum LedgerDirection {
+  CREDIT
+  DEBIT
+}
+
+enum BeneficiaryType {
+  VENDOR
+  SELLER
+  TECHNICIAN
+  DELIVERY_PARTNER
+}
+
+enum SettlementStatus {
+  PENDING_APPROVAL
+  ON_HOLD
+  APPROVED
+  PROCESSING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+enum PayoutStatus {
+  PENDING_APPROVAL
+  ON_HOLD
+  APPROVED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum PayoutDecision {
+  APPROVED
+  REJECTED
+  HELD
+  RELEASED
+}
+
+enum ReconciliationStatus {
+  MATCHED
+  MISMATCHED
+  PROVIDER_PENDING
+  NOT_FOUND
+}
+
+enum PayoutSchedule {
+  DAILY
+  WEEKLY
+  FORTNIGHTLY
+  MONTHLY
+  MANUAL
+}
+
+model Payment {
+  id                String         @id @default(uuid()) @db.Uuid
+  paymentNo         String         @unique @map("payment_no")
+  customerId        String?        @map("customer_id") @db.Uuid
+  customer          Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  payerTenantId     String?        @map("payer_tenant_id") @db.Uuid
+  purpose           PaymentPurpose
+  referenceId       String         @map("reference_id") @db.Uuid
+  method            PaymentMethod
+  amount            Decimal        @db.Decimal(14, 2)
+  refundedAmount    Decimal        @default(0) @map("refunded_amount") @db.Decimal(14, 2)
+  currency          String         @default("INR")
+  status            PaymentStatus  @default(PENDING)
+  provider          String
+  providerOrderId   String?        @map("provider_order_id")
+  providerPaymentId String?        @map("provider_payment_id")
+  failureReason     String?        @map("failure_reason")
+  capturedAt        DateTime?      @map("captured_at") @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  refunds             Refund[]
+  paymentTransactions PaymentTransaction[]
+  paymentAllocations  PaymentAllocation[]
+
+  @@unique([provider, providerPaymentId])
+  @@index([customerId])
+  @@index([purpose, referenceId])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+model PaymentTransaction {
+  id          String   @id @default(uuid()) @db.Uuid
+  paymentId   String   @map("payment_id") @db.Uuid
+  payment     Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  type        String
+  status      String
+  amount      Decimal  @db.Decimal(14, 2)
+  providerRef String?  @map("provider_ref")
+  payload     Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([paymentId])
+  @@map("payment_transactions")
+}
+
+model PaymentAllocation {
+  id            String   @id @default(uuid()) @db.Uuid
+  paymentId     String   @map("payment_id") @db.Uuid
+  payment       Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  vendorOrderId String?  @map("vendor_order_id") @db.Uuid
+  invoiceId     String?  @map("invoice_id") @db.Uuid
+  amount        Decimal  @db.Decimal(14, 2)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([paymentId])
+  @@index([tenantId])
+  @@map("payment_allocations")
+}
+
+model CommissionRule {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  businessType BusinessType? @map("business_type")
+  categoryId   String?       @map("category_id") @db.Uuid
+  vendorId     String?       @map("vendor_id") @db.Uuid
+  rate         Decimal       @db.Decimal(5, 2)
+  active       Boolean       @default(true)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("commission_rules")
+}
+
+model Commission {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  vendorId      String   @map("vendor_id") @db.Uuid
+  vendor        Vendor   @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  referenceType String   @map("reference_type")
+  referenceId   String   @map("reference_id") @db.Uuid
+  baseAmount    Decimal  @map("base_amount") @db.Decimal(14, 2)
+  rate          Decimal  @db.Decimal(5, 2)
+  amount        Decimal  @db.Decimal(14, 2)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([referenceType, referenceId])
+  @@index([tenantId])
+  @@index([vendorId])
+  @@map("commissions")
+}
+
+model VendorLedger {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  vendorId      String          @map("vendor_id") @db.Uuid
+  vendor        Vendor          @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  entryType     LedgerEntryType @map("entry_type")
+  direction     LedgerDirection
+  amount        Decimal         @db.Decimal(14, 2)
+  balanceAfter  Decimal         @map("balance_after") @db.Decimal(14, 2)
+  referenceType String          @map("reference_type")
+  referenceId   String          @map("reference_id") @db.Uuid
+  description   String?
+  availableAt   DateTime        @map("available_at") @db.Timestamptz(3)
+  settlementId  String?         @map("settlement_id") @db.Uuid
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([vendorId, referenceType, referenceId, entryType])
+  @@index([tenantId])
+  @@index([vendorId, settlementId, availableAt])
+  @@map("vendor_ledger")
+}
+
+model SellerAccount {
+  id             String         @id @default(uuid()) @db.Uuid
+  tenantId       String         @unique @map("tenant_id") @db.Uuid
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  vendorId       String         @unique @map("vendor_id") @db.Uuid
+  vendor         Vendor         @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  ledgerBalance  Decimal        @default(0) @map("ledger_balance") @db.Decimal(14, 2)
+  payoutSchedule PayoutSchedule @default(WEEKLY) @map("payout_schedule")
+  minPayout      Decimal        @default(500) @map("min_payout") @db.Decimal(14, 2)
+  onHold         Boolean        @default(false) @map("on_hold")
+  holdReason     String?        @map("hold_reason")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  ledger            SellerLedger[]
+  sellerSettlements SellerSettlement[]
+
+  @@map("seller_accounts")
+}
+
+model SellerLedger {
+  id              String          @id @default(uuid()) @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  sellerAccountId String          @map("seller_account_id") @db.Uuid
+  sellerAccount   SellerAccount   @relation(fields: [sellerAccountId], references: [id], onDelete: Restrict)
+  entryType       LedgerEntryType @map("entry_type")
+  direction       LedgerDirection
+  amount          Decimal         @db.Decimal(14, 2)
+  balanceAfter    Decimal         @map("balance_after") @db.Decimal(14, 2)
+  referenceType   String          @map("reference_type")
+  referenceId     String          @map("reference_id") @db.Uuid
+  description     String?
+  availableAt     DateTime        @map("available_at") @db.Timestamptz(3)
+  settlementId    String?         @map("settlement_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([sellerAccountId, referenceType, referenceId, entryType])
+  @@index([tenantId])
+  @@index([sellerAccountId, settlementId, availableAt])
+  @@map("seller_ledger")
+}
+
+model Settlement {
+  id           String           @id @default(uuid()) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  vendorId     String           @map("vendor_id") @db.Uuid
+  vendor       Vendor           @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  statementNo  String           @unique @map("statement_no")
+  periodTo     DateTime         @map("period_to") @db.Timestamptz(3)
+  grossCredits Decimal          @map("gross_credits") @db.Decimal(14, 2)
+  totalDebits  Decimal          @map("total_debits") @db.Decimal(14, 2)
+  netAmount    Decimal          @map("net_amount") @db.Decimal(14, 2)
+  entryCount   Int              @map("entry_count")
+  status       SettlementStatus @default(PENDING_APPROVAL)
+  statusReason String?          @map("status_reason")
+  paidAt       DateTime?        @map("paid_at") @db.Timestamptz(3)
+  createdById  String?          @map("created_by_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([vendorId])
+  @@index([status])
+  @@map("settlements")
+}
+
+model SellerSettlement {
+  id              String           @id @default(uuid()) @db.Uuid
+  tenantId        String           @map("tenant_id") @db.Uuid
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  sellerAccountId String           @map("seller_account_id") @db.Uuid
+  sellerAccount   SellerAccount    @relation(fields: [sellerAccountId], references: [id], onDelete: Restrict)
+  statementNo     String           @unique @map("statement_no")
+  periodTo        DateTime         @map("period_to") @db.Timestamptz(3)
+  grossCredits    Decimal          @map("gross_credits") @db.Decimal(14, 2)
+  totalDebits     Decimal          @map("total_debits") @db.Decimal(14, 2)
+  netAmount       Decimal          @map("net_amount") @db.Decimal(14, 2)
+  entryCount      Int              @map("entry_count")
+  status          SettlementStatus @default(PENDING_APPROVAL)
+  statusReason    String?          @map("status_reason")
+  paidAt          DateTime?        @map("paid_at") @db.Timestamptz(3)
+  createdById     String?          @map("created_by_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([sellerAccountId])
+  @@index([status])
+  @@map("seller_settlements")
+}
+
+model TechnicianLedger {
+  id            String          @id @default(uuid()) @db.Uuid
+  tenantId      String          @map("tenant_id") @db.Uuid
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  technicianId  String          @map("technician_id") @db.Uuid
+  technician    Technician      @relation(fields: [technicianId], references: [id], onDelete: Restrict)
+  entryType     LedgerEntryType @map("entry_type")
+  direction     LedgerDirection
+  amount        Decimal         @db.Decimal(14, 2)
+  balanceAfter  Decimal         @map("balance_after") @db.Decimal(14, 2)
+  referenceType String          @map("reference_type")
+  referenceId   String          @map("reference_id") @db.Uuid
+  description   String?
+  availableAt   DateTime        @map("available_at") @db.Timestamptz(3)
+  settlementId  String?         @map("settlement_id") @db.Uuid
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([technicianId, referenceType, referenceId, entryType])
+  @@index([tenantId])
+  @@index([technicianId, settlementId, availableAt])
+  @@map("technician_ledger")
+}
+
+model TechnicianPayout {
+  id           String           @id @default(uuid()) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  technicianId String           @map("technician_id") @db.Uuid
+  technician   Technician       @relation(fields: [technicianId], references: [id], onDelete: Restrict)
+  statementNo  String           @unique @map("statement_no")
+  periodTo     DateTime         @map("period_to") @db.Timestamptz(3)
+  grossCredits Decimal          @map("gross_credits") @db.Decimal(14, 2)
+  totalDebits  Decimal          @map("total_debits") @db.Decimal(14, 2)
+  netAmount    Decimal          @map("net_amount") @db.Decimal(14, 2)
+  entryCount   Int              @map("entry_count")
+  status       SettlementStatus @default(PENDING_APPROVAL)
+  statusReason String?          @map("status_reason")
+  paidAt       DateTime?        @map("paid_at") @db.Timestamptz(3)
+  createdById  String?          @map("created_by_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([technicianId])
+  @@index([status])
+  @@map("technician_payouts")
+}
+
+model DeliveryPartnerLedger {
+  id                String          @id @default(uuid()) @db.Uuid
+  tenantId          String          @map("tenant_id") @db.Uuid
+  tenant            Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  deliveryPartnerId String          @map("delivery_partner_id") @db.Uuid
+  deliveryPartner   DeliveryPartner @relation(fields: [deliveryPartnerId], references: [id], onDelete: Restrict)
+  entryType         LedgerEntryType @map("entry_type")
+  direction         LedgerDirection
+  amount            Decimal         @db.Decimal(14, 2)
+  balanceAfter      Decimal         @map("balance_after") @db.Decimal(14, 2)
+  referenceType     String          @map("reference_type")
+  referenceId       String          @map("reference_id") @db.Uuid
+  description       String?
+  availableAt       DateTime        @map("available_at") @db.Timestamptz(3)
+  settlementId      String?         @map("settlement_id") @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([deliveryPartnerId, referenceType, referenceId, entryType])
+  @@index([tenantId])
+  @@index([deliveryPartnerId, settlementId, availableAt])
+  @@map("delivery_partner_ledger")
+}
+
+model DeliveryPartnerPayout {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @map("tenant_id") @db.Uuid
+  tenant            Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  deliveryPartnerId String           @map("delivery_partner_id") @db.Uuid
+  deliveryPartner   DeliveryPartner  @relation(fields: [deliveryPartnerId], references: [id], onDelete: Restrict)
+  statementNo       String           @unique @map("statement_no")
+  periodTo          DateTime         @map("period_to") @db.Timestamptz(3)
+  grossCredits      Decimal          @map("gross_credits") @db.Decimal(14, 2)
+  totalDebits       Decimal          @map("total_debits") @db.Decimal(14, 2)
+  netAmount         Decimal          @map("net_amount") @db.Decimal(14, 2)
+  entryCount        Int              @map("entry_count")
+  status            SettlementStatus @default(PENDING_APPROVAL)
+  statusReason      String?          @map("status_reason")
+  paidAt            DateTime?        @map("paid_at") @db.Timestamptz(3)
+  createdById       String?          @map("created_by_id") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([tenantId])
+  @@index([deliveryPartnerId])
+  @@index([status])
+  @@map("delivery_partner_payouts")
+}
+
+model SettlementItem {
+  id              String          @id @default(uuid()) @db.Uuid
+  beneficiaryType BeneficiaryType @map("beneficiary_type")
+  statementId     String          @map("statement_id") @db.Uuid
+  ledgerEntryId   String          @map("ledger_entry_id") @db.Uuid
+  entryType       LedgerEntryType @map("entry_type")
+  direction       LedgerDirection
+  amount          Decimal         @db.Decimal(14, 2)
+  description     String?
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([beneficiaryType, ledgerEntryId, statementId])
+  @@index([statementId])
+  @@map("settlement_items")
+}
+
+model PayoutRecord {
+  id               String          @id @default(uuid()) @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  payoutNo         String          @unique @map("payout_no")
+  beneficiaryType  BeneficiaryType @map("beneficiary_type")
+  beneficiaryId    String          @map("beneficiary_id") @db.Uuid
+  beneficiaryName  String          @map("beneficiary_name")
+  statementId      String          @map("statement_id") @db.Uuid
+  amount           Decimal         @db.Decimal(14, 2)
+  status           PayoutStatus    @default(PENDING_APPROVAL)
+  provider         String
+  providerPayoutId String?         @unique @map("provider_payout_id")
+  destinationLast4 String          @map("destination_last4")
+  attempts         Int             @default(0)
+  failureReason    String?         @map("failure_reason")
+  initiatedAt      DateTime?       @map("initiated_at") @db.Timestamptz(3)
+  completedAt      DateTime?       @map("completed_at") @db.Timestamptz(3)
+  createdById      String?         @map("created_by_id") @db.Uuid
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  payoutApprovals       PayoutApproval[]
+  payoutReconciliations PayoutReconciliation[]
+
+  @@index([tenantId])
+  @@index([status, beneficiaryType])
+  @@index([statementId])
+  @@map("payout_records")
+}
+
+model PayoutApproval {
+  id         String         @id @default(uuid()) @db.Uuid
+  payoutId   String         @map("payout_id") @db.Uuid
+  payout     PayoutRecord   @relation(fields: [payoutId], references: [id], onDelete: Cascade)
+  approverId String         @map("approver_id") @db.Uuid
+  decision   PayoutDecision
+  remarks    String?
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([payoutId])
+  @@map("payout_approvals")
+}
+
+model PayoutReconciliation {
+  id             String               @id @default(uuid()) @db.Uuid
+  payoutId       String               @map("payout_id") @db.Uuid
+  payout         PayoutRecord         @relation(fields: [payoutId], references: [id], onDelete: Cascade)
+  runId          String               @map("run_id") @db.Uuid
+  providerStatus String               @map("provider_status")
+  providerAmount Decimal?             @map("provider_amount") @db.Decimal(14, 2)
+  status         ReconciliationStatus
+  note           String?
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([payoutId])
+  @@index([runId])
+  @@map("payout_reconciliations")
+}
+
+model Wallet {
+  id         String   @id @default(uuid()) @db.Uuid
+  customerId String   @unique @map("customer_id") @db.Uuid
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  balance    Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  walletTransactions WalletTransaction[]
+
+  @@map("wallets")
+}
+
+model WalletTransaction {
+  id            String          @id @default(uuid()) @db.Uuid
+  walletId      String          @map("wallet_id") @db.Uuid
+  wallet        Wallet          @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  direction     LedgerDirection
+  amount        Decimal         @db.Decimal(14, 2)
+  balanceAfter  Decimal         @map("balance_after") @db.Decimal(14, 2)
+  referenceType String          @map("reference_type")
+  referenceId   String          @map("reference_id") @db.Uuid
+  description   String?
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([referenceType, referenceId, direction])
+  @@index([walletId])
+  @@map("wallet_transactions")
+}
+
+model Expense {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  branchId    String?  @map("branch_id") @db.Uuid
+  branch      Branch?  @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  category    String
+  payee       String
+  amount      Decimal  @db.Decimal(14, 2)
+  taxAmount   Decimal  @default(0) @map("tax_amount") @db.Decimal(14, 2)
+  expenseDate DateTime @map("expense_date") @db.Date
+  description String?
+  fileId      String?  @map("file_id") @db.Uuid
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([branchId])
+  @@index([tenantId, expenseDate])
+  @@map("expenses")
+}
+
+model TaxRecord {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  invoiceId     String   @map("invoice_id") @db.Uuid
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  period        String
+  gstRate       Decimal  @map("gst_rate") @db.Decimal(5, 2)
+  taxableAmount Decimal  @map("taxable_amount") @db.Decimal(14, 2)
+  cgst          Decimal  @default(0) @db.Decimal(14, 2)
+  sgst          Decimal  @default(0) @db.Decimal(14, 2)
+  igst          Decimal  @default(0) @db.Decimal(14, 2)
+  totalTax      Decimal  @map("total_tax") @db.Decimal(14, 2)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([invoiceId])
+  @@index([tenantId, period])
+  @@map("tax_records")
+}
