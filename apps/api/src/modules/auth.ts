@@ -170,7 +170,7 @@ export class AuthService {
 const Usual = () => Throttle({ default: { ttl: 60_000, limit: env().RATE_LIMIT_PER_MINUTE } });
 
 @ApiTags('Authentication') @Controller('auth')
-@Throttle({ default: { ttl: 60_000, limit: env().NODE_ENV === 'test' ? 100_000 : 30 } })
+@Throttle({ default: { ttl: 60_000, limit: env().AUTH_RATE_LIMIT_PER_MINUTE } })
 export class AuthController {
   constructor(private readonly auth: AuthService, private readonly db: Db) {}
   private cookie(req: Request): string {

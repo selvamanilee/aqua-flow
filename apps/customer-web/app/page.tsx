@@ -6,7 +6,6 @@ import { Shelf } from './parts';
 import { Product } from './product';
 import { Wide } from './shell';
 
-export const revalidate = 60;
 interface Service { id: string; name: string; slug: string; description: string; serviceType: string; visitCharge: string; vendor: { displayName: string } }
 
 export default async function Home() {

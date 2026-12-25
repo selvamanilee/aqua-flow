@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { Stars } from '../parts';
 import { Wide } from '../shell';
 
-export const revalidate = 60;
 export const metadata: Metadata = { title: 'Sellers and service providers', alternates: { canonical: '/sellers' } };
 export interface Seller { id: string; displayName: string; slug: string; businessType: string; ratingSum: number; ratingCount: number; vendorProfile: { description: string | null; minOrderAmount: string; deliveryFee: string; freeDeliveryAbove: string | null; leadTimeHours: number; acceptsCod: boolean } | null }
 export default async function Sellers() {

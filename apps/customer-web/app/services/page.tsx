@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { Stars } from '../parts';
 import { Wide } from '../shell';
 
-export const revalidate = 60;
 export const metadata: Metadata = { title: 'Purifier care', description: 'Installation, repair, filter changes and yearly care for your water purifier by verified technicians.', alternates: { canonical: '/services' } };
 interface Plan { id: string; name: string; description: string; price: string; gstRate: string; durationMonths: number; visits: number; coversParts: boolean; vendor?: { displayName: string } }
 export default async function Services() {

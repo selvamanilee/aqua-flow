@@ -22,7 +22,7 @@ export function Popover({ button, label: name, children, className, align = 'rig
     const out = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); trigger.current?.focus(); } };
     document.addEventListener('pointerdown', out); document.addEventListener('keydown', esc); return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc); };
   }, [open]);
-  return <div ref={box} className="relative"><button ref={trigger} type="button" aria-label={name} aria-expanded={open} onClick={() => setOpen(!open)} className={className ?? 'icon-btn'}>{button}</button>{open && <div className={cx('p-list absolute top-full z-50 mt-1.5 w-max max-w-[calc(100vw-2rem)]', align === 'right' ? 'right-0' : 'left-0')}>{children(close)}</div>}</div>;
+  return <div ref={box} className="relative"><button ref={trigger} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={className ?? 'icon-btn'}>{button}<span className="sr-only">{name}</span></button>{open && <div className={cx('p-list absolute top-full z-50 mt-1.5 w-max max-w-[calc(100vw-2rem)]', align === 'right' ? 'right-0' : 'left-0')}>{children(close)}</div>}</div>;
 }
 export function ThemeSwitch() {
   const [theme, set] = useTheme(); const icons: Record<Theme, string> = { light: 'pi-sun', dark: 'pi-moon', system: 'pi-desktop' };
@@ -36,7 +36,7 @@ export function NoteList({ items, onPick }: { items: Note[]; onPick?: () => void
 }
 export function Bell({ className }: { className?: string }) {
   const { client } = useSession(); const count = useApi<{ count?: number; unread?: number }>('/notifications/unread-count'); const unread = count.data?.count ?? count.data?.unread ?? 0;
-  return <Popover label={unread ? `Notifications, ${unread} new` : 'Notifications'} className={className} button={<span className="relative"><i className="pi pi-bell text-lg" aria-hidden />{unread > 0 && <span className="num absolute -top-2 -right-2.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-turmeric px-1 text-xs leading-none font-bold text-[#0d2126]">{unread > 99 ? '99+' : unread}</span>}</span>}>{(close) => <BellPanel close={close} readAll={async () => { await client.post('/notifications/read-all'); invalidate('/notifications'); }} />}</Popover>;
+  return <Popover label={unread ? `Notifications, ${unread} new` : 'Notifications'} className={className} button={<span className="relative"><i className="pi pi-bell text-lg" aria-hidden />{unread > 0 && <span aria-hidden className="num absolute -top-2 -right-2.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full bg-turmeric px-1 text-xs leading-none font-bold text-[#0d2126]">{unread > 99 ? '99+' : unread}</span>}</span>}>{(close) => <BellPanel close={close} readAll={async () => { await client.post('/notifications/read-all'); invalidate('/notifications'); }} />}</Popover>;
 }
 function BellPanel({ close, readAll }: { close: () => void; readAll: () => Promise<void> }) {
   const { data, loading } = useApi<Page<Note>>('/notifications', { pageSize: 8 });

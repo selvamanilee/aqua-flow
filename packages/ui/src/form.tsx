@@ -122,7 +122,7 @@ export function SchemaForm({ schema, fields, defaults, submit, onSubmit, onCance
   const orphan = Object.entries(errors).filter(([k]) => !fields.some((f) => k === spec(f).name || k.startsWith(`${spec(f).name}.`)));
   return (
     <FormContext.Provider value={ctx}>
-      <form ref={ref} noValidate className="grid gap-5" onSubmit={(e: FormEvent) => { e.preventDefault(); e.stopPropagation(); void action.run(); }}>
+      <form ref={ref} method="post" noValidate className="grid gap-5" onSubmit={(e: FormEvent) => { e.preventDefault(); e.stopPropagation(); void action.run(); }}>
         {intro && <div className="text-ink-2">{intro}</div>}
         <div className={cx('grid gap-x-4 gap-y-4', columns === 2 && 'sm:grid-cols-2')}>{fields.map((f) => <FieldView key={spec(f).name} field={f} />)}</div>
         {children?.(values, ctx.change)}

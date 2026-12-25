@@ -9,7 +9,7 @@ import { useShop } from './state';
 /** The photo of the product, or our drawing of its kind when the seller has not added one. */
 export function Picture({ type, image, alt, className }: { type: string; image?: { url?: string | null; fileId?: string | null } | string | null; alt: string; className?: string }) {
   const src = typeof image === 'string' ? image : imageSrc(image); const [broken, setBroken] = useState(false);
-  return src && !broken ? <img src={src} alt={alt} width={400} height={400} loading="lazy" decoding="async" onError={() => setBroken(true)} className={cx('object-contain', className)} /> : <svg viewBox="0 0 400 400" role="img" aria-label={alt} className={className} dangerouslySetInnerHTML={{ __html: ART[artFor(type)] }} />;
+  return src && !broken ? <img src={src} alt={alt} width={400} height={400} loading="lazy" decoding="async" onError={() => setBroken(true)} className={cx('object-contain', className)} /> : <svg viewBox="0 0 400 400" {...(alt ? { role: 'img', 'aria-label': alt } : { 'aria-hidden': true })} className={className} dangerouslySetInnerHTML={{ __html: ART[artFor(type)] }} />;
 }
 export function Stars({ sum, count, long }: { sum: number; count: number; long?: boolean }) {
   if (!count) return long ? <span className="text-ink-2">No reviews yet</span> : null; const v = sum / count;

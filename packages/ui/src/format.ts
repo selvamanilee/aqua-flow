@@ -28,7 +28,7 @@ const SPECIAL: Record<string, string> = { COD: 'Pay on delivery', DEAD: 'Failed'
 export function label(v: unknown): string {
   if (v === null || v === undefined || v === '') return '–';
   if (SPECIAL[String(v)]) return SPECIAL[String(v)];
-  const words = String(v).replace(/([a-z])([A-Z])/g, '$1_$2').split(/[_\s]+/);
+  const words = String(v).replace(/([a-z])([A-Z])/g, '$1_$2').split(/[_\s]+/).filter(Boolean);
   return words.map((w, i) => (KEEP.has(w.toUpperCase()) ? w.toUpperCase() : i ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1).toLowerCase())).join(' ');
 }
 export function slot(v: unknown): string {

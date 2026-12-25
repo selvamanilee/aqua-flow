@@ -225,7 +225,7 @@ export class OrderService {
       await this.history(tx, vo.orderId, vo.status, to, remarks, id);
       const order = await this.rollUp(tx, vo.orderId, remarks);
       await this.notify.notify(tx, [order.customer.userId], 'order.status', { number: vo.vendorOrderNo, status: label(to), remarks }, { link: `/orders/${vo.orderId}` });
-      await PgBus.publish(tx, `tenant:${vo.tenantId}`, 'order.changed', { id });
+      for (const room of [`tenant:${vo.tenantId}`, `user:${order.customer.userId}`]) await PgBus.publish(tx, room, 'order.changed', { id });
       await this.audit.record(tx, `VendorOrder.${to.toLowerCase()}`, 'VendorOrder', id, { before: { status: vo.status }, after: { status: to, remarks }, tenantId: vo.tenantId });
       return after;
     });

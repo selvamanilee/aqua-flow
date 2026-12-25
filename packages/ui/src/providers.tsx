@@ -27,9 +27,9 @@ function Realtime(): null {
   useEffect(() => {
     forgetEverything(); if (status !== 'ready' || !user) return;
     const socket = io(process.env.NEXT_PUBLIC_REALTIME_URL ?? 'http://localhost:4000', { path: '/ws', transports: ['websocket'], auth: (cb) => cb({ token: client.getAccessToken() }), reconnectionDelayMax: 30_000 });
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined; let before = false;
     socket.onAny((event: string, data: any) => {
-      if (event === 'ready') return;
+      if (event === 'ready' && !before) { before = true; return; } // a later 'ready' follows a gap in which hints were lost
       if (event === 'notification') say.current(data.title, 'info', data.body);
       clearTimeout(timer); timer = setTimeout(() => invalidate('/'), 400);
     });

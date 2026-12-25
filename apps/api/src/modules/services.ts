@@ -39,7 +39,8 @@ export class ServiceJobService {
   private async setTicket(tx: Tx, t: ServiceTicket, to: TicketStatus): Promise<ServiceTicket> {
     assertTransition('ticket', t.status, to);
     await this.audit.record(tx, `ServiceTicket.${to.toLowerCase()}`, 'ServiceTicket', t.id, { before: { status: t.status }, after: { status: to }, tenantId: t.tenantId });
-    await PgBus.publish(tx, `tenant:${t.tenantId}`, 'service.changed', { ticketId: t.id });
+    const { customer } = await tx.serviceBooking.findUniqueOrThrow({ where: { id: t.bookingId }, select: { customer: { select: { userId: true } } } });
+    for (const room of [`tenant:${t.tenantId}`, `user:${customer.userId}`]) await PgBus.publish(tx, room, 'service.changed', { ticketId: t.id });
     return tx.serviceTicket.update({ where: { id: t.id }, data: { status: to } });
   }
   private async setBooking(tx: Tx, b: ServiceBooking, to: BookingStatus, data: Prisma.ServiceBookingUncheckedUpdateInput = {}, remarks?: string): Promise<ServiceBooking> {

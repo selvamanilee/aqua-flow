@@ -22,6 +22,8 @@ const schema = z.object({
   WEB_CUSTOMER_URL: z.string().default('http://localhost:3000'),
   TRUST_PROXY_HOPS: z.coerce.number().default(1),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().default(300),
+  /** Sign-in, sign-up and code requests per address and minute. Raise it with care when many people share one address. */
+  AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(30),
   CACHE_MAX_ENTRIES: z.coerce.number().default(5000),
   CACHE_TTL_SECONDS: z.coerce.number().default(300),
   CACHE_STALE_SECONDS: z.coerce.number().default(600),

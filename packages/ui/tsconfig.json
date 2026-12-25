@@ -1,1 +1,1 @@
-{ "extends": "@aquaflow/config/tsconfig.web.json", "compilerOptions": { "types": ["node"] }, "include": ["src", "css.d.ts"] }
+{ "extends": "@aquaflow/config/tsconfig.web.json", "compilerOptions": { "types": ["node", "jest"] }, "include": ["src", "css.d.ts"] }

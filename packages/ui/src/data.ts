@@ -5,13 +5,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface Entry { data: unknown; at: number }
 const FRESH_MS = 15_000;
-const memory = new Map<string, Entry>(); const inflight = new Map<string, Promise<unknown>>(); const listeners = new Set<(prefix: string) => void>();
+const memory = new Map<string, Entry>(); const inflight = new Map<string, Promise<unknown>>(); const newest = new Map<string, Promise<unknown>>(); const listeners = new Set<(prefix: string) => void>();
 
-/** Re-reads every visible request whose path starts with `prefix`; '' refreshes the whole page. */
-export function invalidate(...prefixes: string[]): void {
-  for (const p of prefixes) { for (const key of [...memory.keys()]) if (key.split('|')[1].startsWith(p)) memory.delete(key); for (const l of [...listeners]) l(p); }
+const about = (key: string, prefix: string): boolean => key.slice(key.indexOf('|') + 1).startsWith(prefix);
+/** One request per address at a time. A request that began before a change must not answer for the time after it, so `invalidate` drops it here. */
+function ask<T>(key: string, get: () => Promise<T>): Promise<T> {
+  const now = inflight.get(key) as Promise<T> | undefined; if (now) return now;
+  const run: Promise<T> = get().finally(() => { if (inflight.get(key) === run) inflight.delete(key); }); inflight.set(key, run); newest.set(key, run); return run;
 }
-export function forgetEverything(): void { memory.clear(); inflight.clear(); }
+/** Re-reads every visible request whose path starts with `prefix`; '/' refreshes the whole page. */
+export function invalidate(...prefixes: string[]): void {
+  for (const p of prefixes) { for (const kept of [memory, inflight]) for (const key of [...kept.keys()]) if (about(key, p)) kept.delete(key); for (const l of [...listeners]) l(p); }
+}
+export function forgetEverything(): void { memory.clear(); inflight.clear(); newest.clear(); }
 
 export interface ApiState<T> { data: T | undefined; error: ApiError | undefined; loading: boolean; refreshing: boolean; /** Shown from this device because the server could not be reached. */ savedAt: number | null; reload: () => Promise<void> }
 /** Reads from the API with a short memory cache. With `offline`, the last answer is kept on the device for this user only. */
@@ -25,13 +31,14 @@ export function useApi<T = any>(path: string | null, query?: Query, options: { o
     const hit = memory.get(key);
     if (hit && !force && Date.now() - hit.at < FRESH_MS) { setState({ key, data: hit.data as T, busy: false, savedAt: null }); return; }
     setState((s) => (s.key === key ? { ...s, busy: true } : { key, data: hit?.data as T, busy: true, savedAt: null }));
+    const run = ask<T>(key, () => client.get<T>(url)); const overtaken = () => newest.get(key) !== run;
     try {
-      const run = inflight.get(key) ?? client.get<T>(url).finally(() => inflight.delete(key)); inflight.set(key, run);
-      const data = (await run) as T; memory.set(key, { data, at: Date.now() });
+      const data = await run; if (overtaken()) return; // whoever asked again shows the newer answer
+      memory.set(key, { data, at: Date.now() });
       if (offline) void cache?.write(url, data, 24 * 3_600_000);
       if (live.current === key) setState({ key, data, busy: false, savedAt: null });
     } catch (e) {
-      const error = e instanceof ApiError ? e : new ApiError(0, 'UNEXPECTED', 'Something went wrong while loading this page');
+      if (overtaken()) return; const error = e instanceof ApiError ? e : new ApiError(0, 'UNEXPECTED', 'Something went wrong while loading this page');
       const saved = offline && error.offline ? await cache?.read<T>(url) : undefined;
       if (live.current === key) setState((s) => (saved ? { key, data: saved.value, busy: false, savedAt: saved.storedAt } : { key, data: s.key === key ? s.data : undefined, error, busy: false, savedAt: null }));
     }
@@ -39,7 +46,7 @@ export function useApi<T = any>(path: string | null, query?: Query, options: { o
   useEffect(() => { if (status !== 'loading') void load(); }, [load, status]);
   useEffect(() => { const l = (prefix: string) => { if (url?.startsWith(prefix)) void load(true); }; listeners.add(l); return () => { listeners.delete(l); }; }, [url, load]);
   const mine = state.key === key;
-  return { data: mine ? state.data : undefined, error: mine ? state.error : undefined, loading: !!key && (!mine || (state.busy && state.data === undefined)), refreshing: mine && state.busy && state.data !== undefined, savedAt: mine ? state.savedAt : null, reload: () => load(true) };
+  return { data: mine ? state.data : undefined, error: mine ? state.error : undefined, loading: !!key && (!mine || (state.busy && state.data === undefined)), refreshing: mine && state.busy && state.data !== undefined, savedAt: mine ? state.savedAt : null, reload: () => { if (key) inflight.delete(key); return load(true); } };
 }
 /** Runs one action at a time and turns failures into a message the person can act on. */
 export function useAction<A extends unknown[], R>(fn: (...args: A) => Promise<R>): { run: (...args: A) => Promise<R | undefined>; busy: boolean; error: ApiError | null; clear: () => void } {

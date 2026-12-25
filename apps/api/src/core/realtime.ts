@@ -13,7 +13,7 @@ import { WorkerService } from './jobs';
  * Browser and mobile clients join their own user room plus the rooms of tenants they are a member of.
  * Events carry only a hint ("order X changed"); clients then re-read through the authorised API.
  */
-@WebSocketGateway({ path: '/ws', cors: { origin: true, credentials: true } })
+@WebSocketGateway({ path: '/ws', cors: { origin: (origin: string | undefined, done: (e: Error | null, ok?: boolean) => void) => done(null, !origin || env().CORS_ORIGINS.includes(origin)) } })
 export class RealtimeGateway implements OnGatewayConnection {
   @WebSocketServer() server: Server;
   constructor(private readonly jwt: JwtService, private readonly db: Db) {}

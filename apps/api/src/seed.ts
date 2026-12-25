@@ -13,7 +13,7 @@ async function main(): Promise<void> {
     if (process.env.APP_ENV === 'production') throw new Error('Demo data is refused when APP_ENV=production');
     if (!demoPassword || demoPassword.length < 10) throw new Error('Set SEED_DEMO_PASSWORD (at least 10 characters) for the demo accounts');
     // Only for this process: invited demo users pick up their one-time codes here, and no provider is contacted.
-    Object.assign(process.env, { NODE_ENV: 'development', EXPOSE_DEV_CODES: 'true', RATE_LIMIT_PER_MINUTE: '1000000', PAYMENT_PROVIDER: 'sandbox', PAYOUT_PROVIDER: 'sandbox', SETTLEMENT_HOLD_DAYS: '0' });
+    Object.assign(process.env, { NODE_ENV: 'development', EXPOSE_DEV_CODES: 'true', RATE_LIMIT_PER_MINUTE: '1000000', AUTH_RATE_LIMIT_PER_MINUTE: '1000000', PAYMENT_PROVIDER: 'sandbox', PAYOUT_PROVIDER: 'sandbox', SETTLEMENT_HOLD_DAYS: '0' });
   }
   const { createApp } = await import('./bootstrap');
   const { runWith } = await import('./core/context');

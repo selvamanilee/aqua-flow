@@ -1,13 +1,18 @@
 'use client';
 import type { ApiError } from '@aquaflow/api-client';
 import Link from 'next/link';
-import { ButtonHTMLAttributes, ReactNode } from 'react';
+import { ButtonHTMLAttributes, ReactNode, useSyncExternalStore } from 'react';
 import { ago, cx, label } from './format';
 import { Kolam } from './kolam';
 
 type Tone = 'primary' | 'secondary' | 'quiet' | 'danger' | 'danger-quiet';
+const never = () => () => undefined;
+/** False in the HTML from the server and until the page can react to a press. */
+export const useLive = (): boolean => useSyncExternalStore(never, () => true, () => false);
+/** Inactive until the page is live. Otherwise an early press is lost, or the browser submits a form by itself. */
 export function Button({ tone = 'secondary', size, busy, icon, children, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; size?: 'sm' | 'lg'; busy?: boolean; icon?: string }) {
-  return <button type="button" {...rest} disabled={rest.disabled || busy} aria-busy={busy || undefined} className={cx('btn', `btn-${tone}`, size && `btn-${size}`, className)}>{(busy || icon) && <i className={cx('pi', busy ? 'pi-spinner animate-spin' : icon)} aria-hidden />}{children}</button>;
+  const live = useLive();
+  return <button type="button" {...rest} disabled={rest.disabled || busy || !live} data-waking={(!live && !rest.disabled) || undefined} aria-busy={busy || undefined} className={cx('btn', `btn-${tone}`, size && `btn-${size}`, className)}>{(busy || icon) && <i className={cx('pi', busy ? 'pi-spinner animate-spin' : icon)} aria-hidden />}{children}</button>;
 }
 export const LinkButton = ({ href, tone = 'secondary', size, icon, children, className }: { href: string; tone?: Tone; size?: 'sm' | 'lg'; icon?: string; children: ReactNode; className?: string }) => <Link href={href} className={cx('btn', `btn-${tone}`, size && `btn-${size}`, className)}>{icon && <i className={cx('pi', icon)} aria-hidden />}{children}</Link>;
 

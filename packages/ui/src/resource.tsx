@@ -15,7 +15,7 @@ import { Overlay, useDesk } from './overlay';
 /** Everything a screen needs to know about who is looking at it. */
 export interface ScreenContext { client: AquaClient; scope: string; tenantId: string | null; roles: string[]; businessType: string | null; can: (...p: Permission[]) => boolean }
 export interface Column<T = any> { key: string; label: string; as?: 'text' | 'money' | 'number' | 'date' | 'datetime' | 'status' | 'label' | 'slot' | 'percent' | 'yes'; render?: (row: T, ctx: ScreenContext) => ReactNode; sort?: boolean; show?: (ctx: ScreenContext) => boolean; strong?: boolean }
-export interface FormSpec<T = any> { schema: z.ZodType; fields: FieldInput[]; submit?: string; intro?: ReactNode; defaults?: (row: T) => any; body?: (values: any, row: T) => any; draft?: string; columns?: 1 | 2; editing?: boolean;
+export interface FormSpec<T = any> { schema: z.ZodType; fields: FieldInput[]; submit?: string; /** Heading of the panel when the button text alone does not say enough. */ title?: string; intro?: ReactNode; defaults?: (row: T) => any; body?: (values: any, row: T) => any; draft?: string; columns?: 1 | 2; editing?: boolean;
   /** Reads what the form needs before it opens, such as the lines of an order. */ load?: (row: T, ctx: ScreenContext) => Promise<any> }
 export interface Action<T = any> {
   key: string; label: string; can?: Permission[]; when?: (row: T, ctx: ScreenContext) => boolean; icon?: string; tone?: 'primary' | 'secondary' | 'danger-quiet';
@@ -77,7 +77,7 @@ export function ActionButton<T = any>({ action: a, row, ctx, small }: { action: 
   };
   const tone = a.tone ?? (a.confirm?.danger ? 'danger-quiet' : 'secondary');
   return <><Button tone={tone} size={small ? 'sm' : undefined} icon={a.icon} busy={busy} onClick={(e) => { e.stopPropagation(); void click(); }}>{a.label}</Button>
-    {a.form && open && <Overlay open side="right" onClose={() => setOpen(false)} title={a.label}><SchemaForm schema={a.form.schema} fields={a.form.fields} intro={a.form.intro} defaults={start} editing={a.form.editing} columns={a.form.columns} draft={a.form.draft} footer="sticky" submit={a.form.submit ?? a.label} onCancel={() => setOpen(false)} onSubmit={async (v) => { const r = await send(a.form!.body ? a.form!.body(v, row) : v); setOpen(false); finish(r); }} /></Overlay>}</>;
+    {a.form && open && <Overlay open side="right" onClose={() => setOpen(false)} title={a.form.title ?? a.label}><SchemaForm schema={a.form.schema} fields={a.form.fields} intro={a.form.intro} defaults={start} editing={a.form.editing} columns={a.form.columns} draft={a.form.draft} footer="sticky" submit={a.form.submit ?? a.label} onCancel={() => setOpen(false)} onSubmit={async (v) => { const r = await send(a.form!.body ? a.form!.body(v, row) : v); setOpen(false); finish(r); }} /></Overlay>}</>;
 }
 
 export function Pager({ meta, onPage, noun }: { meta: Page<unknown>['meta']; onPage: (p: number) => void; noun: string }) {
