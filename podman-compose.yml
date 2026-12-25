@@ -1,0 +1,83 @@
+# Local development only. Production uses a managed PostgreSQL and an object storage provider (docs/deployment).
+#   podman compose up -d                     database and object storage, for "pnpm dev"
+#   podman compose --profile app up -d       the same plus migrations, API and worker as containers
+name: aquaflow
+
+x-api: &api
+  image: localhost/aquaflow-api:local
+  build: { context: ., dockerfile: infrastructure/podman/Containerfile, target: runtime }
+  profiles: [app]
+  environment: &api-environment
+    NODE_ENV: production
+    APP_ENV: development
+    DATABASE_URL: postgresql://aquaflow:aquaflow@postgres:5432/aquaflow
+    # Values for this computer only. They are public, so never use them anywhere else.
+    JWT_SECRET: local-containers-only-jwt-secret-0123456789
+    JWT_REFRESH_SECRET: local-containers-only-refresh-secret-0123456789
+    FIELD_ENCRYPTION_KEY: 1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100
+    ALLOW_SANDBOX_PROVIDERS: "true"
+    PUBLIC_API_URL: http://localhost:4000
+    STORAGE_DRIVER: s3
+    OBJECT_STORAGE_ENDPOINT: http://storage:8333
+    OBJECT_STORAGE_PUBLIC_ENDPOINT: http://localhost:8333
+    OBJECT_STORAGE_REGION: us-east-1
+    OBJECT_STORAGE_BUCKET: aquaflow
+    OBJECT_STORAGE_ACCESS_KEY: aquaflow-local
+    OBJECT_STORAGE_SECRET_KEY: aquaflow-local-secret
+  restart: unless-stopped
+  stop_grace_period: 30s
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges]
+
+services:
+  postgres:
+    image: docker.io/library/postgres:16
+    environment: { POSTGRES_USER: aquaflow, POSTGRES_PASSWORD: aquaflow, POSTGRES_DB: aquaflow }
+    command: [postgres, -c, shared_preload_libraries=pg_stat_statements]
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["postgres:/var/lib/postgresql/data", "./infrastructure/postgres/init-local.sql:/docker-entrypoint-initdb.d/10-local.sql:ro,Z"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U aquaflow -d aquaflow"], interval: 5s, timeout: 3s, retries: 20 }
+    restart: unless-stopped
+
+  storage:
+    image: docker.io/chrislusf/seaweedfs:4.59
+    command: [server, -dir=/data, -ip=storage, -ip.bind=0.0.0.0, -s3, -s3.config=/etc/seaweedfs/s3.json, -volume.max=20, -master.volumeSizeLimitMB=256]
+    ports: ["127.0.0.1:8333:8333"]
+    volumes: ["storage:/data", "./infrastructure/storage/s3.dev.json:/etc/seaweedfs/s3.json:ro,Z"]
+    healthcheck: { test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/healthz"], interval: 5s, timeout: 3s, retries: 20 }
+    restart: unless-stopped
+
+  storage-bucket:
+    image: docker.io/chrislusf/seaweedfs:4.59
+    entrypoint: ["/bin/sh", "-c", "echo 's3.bucket.create -name aquaflow' | weed shell -master=storage:9333 -filer=storage:8888"]
+    depends_on: { storage: { condition: service_healthy } }
+    restart: "no"
+
+  migrate:
+    <<: *api
+    image: localhost/aquaflow-migrate:local
+    build: { context: ., dockerfile: infrastructure/podman/Containerfile, target: migrate }
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  api:
+    <<: *api
+    ports: ["127.0.0.1:4000:4000"]
+    healthcheck: { test: ["CMD", node, -e, "fetch('http://127.0.0.1:4000/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 10s, timeout: 5s, start_period: 40s, retries: 6 }
+    # Not on "migrate": Podman cannot start a service that depends on a finished container. Until the migrations are complete,
+    # /health/ready answers 503 and the worker waits.
+    depends_on: { postgres: { condition: service_healthy } }
+
+  worker:
+    <<: *api
+    command: [node, --enable-source-maps, dist/worker.js]
+    environment: { <<: *api-environment, AQUAFLOW_ROLE: worker }
+    ports: ["127.0.0.1:4001:4001"]
+    healthcheck: { test: ["CMD", node, -e, "fetch('http://127.0.0.1:4001').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 10s, timeout: 5s, start_period: 40s, retries: 6 }
+    depends_on: { postgres: { condition: service_healthy } }
+
+volumes:
+  postgres:
+  storage:

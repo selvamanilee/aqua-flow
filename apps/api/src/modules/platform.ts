@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { Controller, Get, Header, Injectable, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
 import { ApiExcludeController, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
@@ -17,6 +19,9 @@ import { JobService, WorkerService } from '../core/jobs';
 import { paginate } from '../core/list';
 import { PaymentService } from './payments';
 import { SettlementService } from './settlements';
+
+/** The migrations this build was made with. */
+const MIGRATIONS = readdirSync(join(__dirname, '../../prisma/migrations'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
 
 @Injectable()
 export class PlatformService {
@@ -41,8 +46,10 @@ export class PlatformService {
     const started = Date.now();
     await this.db.$queryRaw`SELECT 1`;
     const databaseMs = Date.now() - started;
-    const [m] = await this.db.$queryRaw<{ pending: number }[]>`SELECT count(*)::int AS pending FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL`;
-    return { status: m.pending ? 'migrating' : 'ok', databaseMs, workerInProcess: env().RUN_WORKER_IN_API, lastWorkerTick: this.worker.lastTickAt };
+    // A new release must not take requests before its own migrations are there, and an empty database has none at all.
+    const done = await this.db.$queryRaw<{ migration_name: string }[]>`SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`.catch(() => []);
+    const names = new Set(done.map((m) => m.migration_name)); const missing = MIGRATIONS.filter((m) => !names.has(m));
+    return { status: missing.length ? 'migrating' : 'ok', databaseMs, workerInProcess: env().RUN_WORKER_IN_API, lastWorkerTick: this.worker.lastTickAt };
   }
   /** Prometheus text format, produced without an extra dependency. */
   async metrics(): Promise<string> {
@@ -66,7 +73,7 @@ export class PlatformService {
 @ApiExcludeController() @SkipThrottle() @Controller()
 export class HealthController {
   constructor(private readonly platform: PlatformService) {}
-  @Get('health/live') @Route({ summary: 'The process is running', public: true }) live() { return { status: 'ok' }; }
+  @Get('health/live') @Route({ summary: 'The process is running', public: true }) live() { return { status: 'ok', release: env().RELEASE }; }
   @Get('health/ready') @Route({ summary: 'The database answers and migrations are complete', public: true })
   async ready() { let r; try { r = await this.platform.ready(); } catch { throw new DomainError(503, 'NOT_READY', 'The database is not reachable'); } if (r.status !== 'ok') throw new DomainError(503, 'NOT_READY', 'Migrations are not complete'); return r; }
   @Get('metrics') @Header('Content-Type', 'text/plain; version=0.0.4') @Route({ summary: 'Prometheus metrics', public: true })

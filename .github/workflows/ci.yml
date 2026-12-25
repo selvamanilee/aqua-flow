@@ -1,0 +1,106 @@
+name: CI
+on:
+  pull_request:
+  push: { branches: [main] }
+  workflow_dispatch:
+  workflow_call:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}" }
+env: { TURBO_TELEMETRY_DISABLED: "1", NEXT_TELEMETRY_DISABLED: "1", EXPO_NO_TELEMETRY: "1" }
+
+jobs:
+  policies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: node scripts/check-policies.mjs
+      - run: node scripts/check-docs.mjs
+
+  static:
+    name: ${{ matrix.task }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { task: [lint, typecheck, "test:unit"] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm exec turbo run ${{ matrix.task }}
+
+  database:
+    name: Migrations and integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: aquaflow, POSTGRES_PASSWORD: aquaflow, POSTGRES_DB: aquaflow_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U aquaflow -d aquaflow_test" --health-interval 5s --health-timeout 3s --health-retries 20
+    env: { DATABASE_URL: "postgresql://aquaflow:aquaflow@localhost:5432/aquaflow_test", TEST_DATABASE_URL: "postgresql://aquaflow:aquaflow@localhost:5432/aquaflow_test" }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: ./.github/actions/setup
+        with: { filter: "--filter aquaflow --filter @aquaflow/api..." }
+      - run: pnpm exec turbo run build --filter=@aquaflow/api
+      - name: Schema and migrations match, and published migrations are unchanged
+        run: pnpm check:migrations
+        env: { MIGRATIONS_BASE_REF: "${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}" }
+      - run: pnpm test:integration
+      - name: Generated documents are up to date
+        run: pnpm docs:generate && git diff --exit-code -- docs
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: aquaflow, POSTGRES_PASSWORD: aquaflow, POSTGRES_DB: aquaflow_e2e }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U aquaflow -d aquaflow_e2e" --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm exec turbo run build --filter=!./apps/*-mobile --concurrency=2
+      - run: pnpm build:mobile-preview
+        env: { EXPO_PUBLIC_API_URL: "http://localhost:4000" }
+      - run: pnpm --filter @aquaflow/e2e exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: "tests/e2e/playwright-report", retention-days: 7 }
+
+  mobile:
+    name: Mobile bundles
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { app: [delivery-mobile, technician-mobile] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm exec turbo run build --filter=@aquaflow/${{ matrix.app }}
+        env: { EXPO_PUBLIC_API_URL: "https://api.example.com" }
+
+  image:
+    name: API image
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - run: podman build --format docker -f infrastructure/podman/Containerfile --target runtime -t localhost/aquaflow-api:local .
+      - run: podman build --format docker -f infrastructure/podman/Containerfile --target migrate -t localhost/aquaflow-migrate:local .
+      - name: It starts, migrates an empty database and becomes ready
+        run: |
+          pipx install podman-compose==1.6.0
+          podman-compose --profile app up -d --no-build
+          for _ in $(seq 60); do curl -sf localhost:4000/health/ready && curl -sf localhost:4001 && exit 0; sleep 2; done
+          podman ps -a; podman logs aquaflow_api_1; podman logs aquaflow_migrate_1; exit 1
+      - name: It stops cleanly
+        run: podman stop -t 30 aquaflow_api_1 aquaflow_worker_1 && test "$(podman inspect aquaflow_api_1 aquaflow_worker_1 --format '{{.State.ExitCode}}' | sort -u)" = 0
+      - name: No known serious vulnerabilities with a fix
+        run: |
+          podman save -o image.tar localhost/aquaflow-api:local
+          podman run --rm -v "$PWD:/work:ro" docker.io/aquasec/trivy@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c image --input /work/image.tar --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress

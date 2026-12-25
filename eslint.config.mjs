@@ -13,7 +13,6 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }],
       '@typescript-eslint/no-empty-object-type': 'off',
       'no-empty': ['error', { allowEmptyCatch: true }],
-      'no-restricted-imports': ['error', { patterns: [{ group: ['redis', 'ioredis', 'bull', 'bullmq', '@nestjs/bull*', '*redis*'], message: 'AquaFlow is Redis-free by design (ADR-004).' }] }],
     },
   },
   { files: ['**/*.js', '**/*.cjs'], rules: { '@typescript-eslint/no-require-imports': 'off' } },

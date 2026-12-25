@@ -1,0 +1,33 @@
+groups:
+  - name: aquaflow
+    rules:
+      - alert: ApiDown
+        expr: up{job="aquaflow-api"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations: { summary: "An API instance does not answer", action: "docs/deployment/production-operations.md#the-api-does-not-answer" }
+      - alert: ServerErrors
+        expr: sum(rate(aquaflow_http_server_errors_total[5m])) / clamp_min(sum(rate(aquaflow_http_requests_total[5m])), 0.01) > 0.02
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "More than 2 % of the requests fail", action: "docs/deployment/production-operations.md#many-requests-fail" }
+      - alert: JobsLate
+        expr: max(aquaflow_jobs_oldest_due_seconds) > 300
+        for: 5m
+        labels: { severity: page }
+        annotations: { summary: "Background jobs wait longer than 5 minutes", action: "docs/deployment/production-operations.md#background-jobs-are-late" }
+      - alert: OutboxGrows
+        expr: max(aquaflow_outbox_pending) > 500
+        for: 10m
+        labels: { severity: warn }
+        annotations: { summary: "Events are not passed on", action: "docs/deployment/production-operations.md#background-jobs-are-late" }
+      - alert: JobsDead
+        expr: max(aquaflow_jobs{status="DEAD"}) > 0
+        for: 1m
+        labels: { severity: warn }
+        annotations: { summary: "Jobs gave up after all attempts", action: "docs/deployment/production-operations.md#jobs-gave-up" }
+      - alert: MemoryHigh
+        expr: aquaflow_process_resident_memory_bytes > 900e6
+        for: 15m
+        labels: { severity: warn }
+        annotations: { summary: "An API instance uses more than 900 MB", action: "docs/deployment/production-operations.md#memory-keeps-growing" }

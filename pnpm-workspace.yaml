@@ -16,6 +16,17 @@ onlyBuiltDependencies:
 overrides:
   react: 19.3.0
   react-dom: 19.3.0
-  # Peers that pnpm installs on its own. They must match Expo SDK 58 (see expo/bundledNativeModules.json).
+  # Native modules that expo-router brings along. Overrides do not reach peers that pnpm installs on its own,
+  # so the mobile packages also list them. They must match Expo (see expo/bundledNativeModules.json).
+  react-native-reanimated: 4.7.1
   react-native-worklets: 0.13.3
   '@react-native/metro-config': 0.88.2
+  # Security fixes that the Prisma command line has not picked up yet. Remove them once "pnpm audit" is clean without.
+  mysql2: '>=3.25.0 <4'
+  effect: '>=3.22.1 <4'
+
+auditConfig:
+  ignoreGhsas:
+    # domutils below react-native-svg: only its CSS parser for foreign SVG files uses it. The apps draw their own shapes and never load a file.
+    - GHSA-42h4-gpjh-8xhf
+    - GHSA-67qx-9g9r-35qr

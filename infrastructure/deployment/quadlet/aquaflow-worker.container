@@ -1,0 +1,31 @@
+# systemd unit for one server with Podman 4.6 or newer: copy to /etc/containers/systemd/, then "systemctl daemon-reload".
+# /etc/aquaflow/api.env holds the production variables (docs/deployment/environment-variables.md), readable by root only.
+[Unit]
+Description=AquaFlow worker
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=ghcr.io/OWNER/aquaflow-api:production
+AutoUpdate=registry
+Network=aquaflow.network
+ContainerName=aquaflow-worker
+Exec=node --enable-source-maps dist/worker.js
+EnvironmentFile=/etc/aquaflow/api.env
+PublishPort=127.0.0.1:4001:4001
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=all
+NoNewPrivileges=true
+HealthCmd=["node","-e","fetch('http://127.0.0.1:4001/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+HealthInterval=15s
+HealthStartPeriod=40s
+HealthRetries=3
+PodmanArgs=--stop-timeout=30
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

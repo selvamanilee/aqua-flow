@@ -6,6 +6,8 @@ const DEV_SECRET = 'development-only-secret-change-me-0123456789';
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   APP_ENV: z.enum(['development', 'preview', 'production']).default('development'),
+  /** The commit this image was built from. Set by the image itself. */
+  RELEASE: z.string().default('local'),
   PORT: z.coerce.number().default(4000),
   DATABASE_URL: z.string().default('postgresql://aquaflow:aquaflow@localhost:5432/aquaflow'),
   DIRECT_DATABASE_URL: z.string().optional(),
@@ -30,6 +32,8 @@ const schema = z.object({
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('.storage'),
   OBJECT_STORAGE_ENDPOINT: z.string().optional(),
+  /** Where browsers reach the storage, when that differs from the address the API uses (for example inside a container network). */
+  OBJECT_STORAGE_PUBLIC_ENDPOINT: z.string().optional(),
   OBJECT_STORAGE_REGION: z.string().default('auto'),
   OBJECT_STORAGE_BUCKET: z.string().default('aquaflow'),
   OBJECT_STORAGE_ACCESS_KEY: z.string().optional(),

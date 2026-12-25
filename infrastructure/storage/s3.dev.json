@@ -1,0 +1,5 @@
+{
+  "identities": [
+    { "name": "aquaflow-local", "credentials": [{ "accessKey": "aquaflow-local", "secretKey": "aquaflow-local-secret" }], "actions": ["Admin", "Read", "Write", "List", "Tagging"] }
+  ]
+}

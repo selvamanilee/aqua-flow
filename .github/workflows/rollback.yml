@@ -1,0 +1,38 @@
+# Goes back to an earlier release. The database stays as it is: migrations only ever add, so the release before still works with it
+# (docs/deployment/rollback.md).
+name: Roll back
+on:
+  workflow_dispatch:
+    inputs:
+      release: { description: "Commit of the release to go back to (40 characters)", required: true, type: string }
+      web: { description: "Also put the previous web deployments back", type: boolean, default: false }
+permissions: { contents: read }
+concurrency: { group: production, cancel-in-progress: false }
+env: { IMAGE: "ghcr.io/${{ github.repository_owner }}/aquaflow-api", RELEASE: "${{ inputs.release }}" }
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions: { contents: read, packages: write }
+    steps:
+      - run: '[[ "$RELEASE" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v5
+      - run: echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env: { TOKEN: "${{ github.token }}" }
+      - run: podman pull "$IMAGE:$RELEASE" && podman tag "$IMAGE:$RELEASE" "$IMAGE:production" && podman push "$IMAGE:production"
+      - run: for hook in "$API_DEPLOY_HOOK" "$WORKER_DEPLOY_HOOK"; do if [ -n "$hook" ]; then curl -fsS -X POST -o /dev/null "$hook"; fi; done
+        env: { API_DEPLOY_HOOK: "${{ secrets.API_DEPLOY_HOOK }}", WORKER_DEPLOY_HOOK: "${{ secrets.WORKER_DEPLOY_HOOK }}" }
+      - run: scripts/wait-for-release.sh "$API_URL" "$RELEASE"
+        env: { API_URL: "${{ vars.API_URL }}" }
+  web:
+    if: inputs.web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    strategy: { matrix: { project: [VERCEL_PROJECT_CUSTOMER, VERCEL_PROJECT_ADMIN, VERCEL_PROJECT_VENDOR, VERCEL_PROJECT_SERVICE, VERCEL_PROJECT_DISTRIBUTION] } }
+    env: { VERCEL_TOKEN: "${{ secrets.VERCEL_TOKEN }}", VERCEL_ORG_ID: "${{ vars.VERCEL_ORG_ID }}", VERCEL_PROJECT_ID: "${{ vars[matrix.project] }}" }
+    steps:
+      - run: npm install --global vercel@69.10.0
+      - run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN" && vercel rollback --yes --token="$VERCEL_TOKEN"

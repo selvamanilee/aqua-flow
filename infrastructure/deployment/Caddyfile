@@ -1,0 +1,11 @@
+# TLS in front of the API on one server. Caddy fetches and renews the certificate and passes WebSockets through.
+api.example.com {
+	encode zstd gzip
+	# Only the monitoring network may read the metrics; they are protected by METRICS_TOKEN as well.
+	@metrics path /metrics
+	respond @metrics 404
+	reverse_proxy 127.0.0.1:4000 {
+		health_uri /health/ready
+		health_interval 10s
+	}
+}

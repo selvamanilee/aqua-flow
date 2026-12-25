@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile --filter aquaflow --filter @aquaflow/vendor-web...",
+  "buildCommand": "cd ../.. && pnpm exec turbo run build --filter=@aquaflow/vendor-web",
+  "regions": [
+    "bom1"
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
+}

@@ -17,9 +17,14 @@ export function sniffMime(b: Buffer): 'image/png' | 'image/jpeg' | 'image/webp' 
   return null;
 }
 
+// Not every S3-compatible provider knows the newer default checksums, so they are only sent where the protocol asks for them.
+const connect = (endpoint?: string): S3Client => new S3Client({ region: env().OBJECT_STORAGE_REGION, endpoint, forcePathStyle: true, requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED', credentials: { accessKeyId: env().OBJECT_STORAGE_ACCESS_KEY!, secretAccessKey: env().OBJECT_STORAGE_SECRET_KEY! } });
+
 @Injectable()
 export class StorageService {
-  private readonly s3 = env().STORAGE_DRIVER === 's3' ? new S3Client({ region: env().OBJECT_STORAGE_REGION, endpoint: env().OBJECT_STORAGE_ENDPOINT, forcePathStyle: true, credentials: { accessKeyId: env().OBJECT_STORAGE_ACCESS_KEY!, secretAccessKey: env().OBJECT_STORAGE_SECRET_KEY! } }) : null;
+  private readonly s3 = env().STORAGE_DRIVER === 's3' ? connect(env().OBJECT_STORAGE_ENDPOINT) : null;
+  /** Signs links only and never opens a connection: the host is part of the signature, so it must be the one the browser uses. */
+  private readonly signer = this.s3 && env().OBJECT_STORAGE_PUBLIC_ENDPOINT ? connect(env().OBJECT_STORAGE_PUBLIC_ENDPOINT) : this.s3;
 
   private path(key: string): string {
     const root = resolve(env().STORAGE_LOCAL_DIR);
@@ -33,7 +38,7 @@ export class StorageService {
     await writeFile(this.path(key), body);
   }
   async url(key: string, fileName: string): Promise<string> {
-    if (this.s3) return getSignedUrl(this.s3, new GetObjectCommand({ Bucket: env().OBJECT_STORAGE_BUCKET, Key: key, ResponseContentDisposition: `inline; filename="${fileName.replace(/[^\w. -]/g, '_')}"` }), { expiresIn: URL_TTL_SECONDS });
+    if (this.signer) return getSignedUrl(this.signer, new GetObjectCommand({ Bucket: env().OBJECT_STORAGE_BUCKET, Key: key, ResponseContentDisposition: `inline; filename="${fileName.replace(/[^\w. -]/g, '_')}"` }), { expiresIn: URL_TTL_SECONDS });
     const expires = Math.floor(Date.now() / 1000) + URL_TTL_SECONDS;
     return `${env().PUBLIC_API_URL}/api/v1/files/raw?key=${encodeURIComponent(key)}&expires=${expires}&signature=${hmac(`${key}:${expires}`)}`;
   }

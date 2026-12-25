@@ -1,0 +1,93 @@
+# Production. Every step that touches it waits for a person: set required reviewers on the environments
+# "production-database" and "production" (docs/deployment/ci-cd.md).
+name: Release
+on:
+  push: { tags: ["v*"] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: production, cancel-in-progress: false }
+env: { IMAGE: "ghcr.io/${{ github.repository_owner }}/aquaflow-api", MIGRATE_IMAGE: "ghcr.io/${{ github.repository_owner }}/aquaflow-migrate" }
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env: { TOKEN: "${{ github.token }}" }
+      - run: |
+          podman build --format docker --build-arg RELEASE="$GITHUB_SHA" -f infrastructure/podman/Containerfile --target runtime -t "$IMAGE:$GITHUB_SHA" .
+          podman build --format docker -f infrastructure/podman/Containerfile --target migrate -t "$MIGRATE_IMAGE:$GITHUB_SHA" .
+          podman push "$IMAGE:$GITHUB_SHA"; podman push "$MIGRATE_IMAGE:$GITHUB_SHA"
+      - name: Show the reviewer which migrations will run
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
+          { echo "## Database changes since ${last:-the beginning}"; git diff --name-only --diff-filter=A "${last:-$(git hash-object -t tree /dev/null)}" HEAD -- apps/api/prisma/migrations | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
+
+  database:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production-database
+    permissions: { packages: read }
+    steps:
+      - run: echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env: { TOKEN: "${{ github.token }}" }
+      - name: Apply migrations, then update roles, permissions and categories
+        run: podman run --rm --env DIRECT_DATABASE_URL --env DATABASE_URL --env JWT_SECRET --env JWT_REFRESH_SECRET --env FIELD_ENCRYPTION_KEY --env APP_ENV=production "$MIGRATE_IMAGE:$GITHUB_SHA"
+        env:
+          DIRECT_DATABASE_URL: ${{ secrets.DIRECT_DATABASE_URL }}
+          DATABASE_URL: ${{ secrets.DIRECT_DATABASE_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
+          FIELD_ENCRYPTION_KEY: ${{ secrets.FIELD_ENCRYPTION_KEY }}
+
+  backend:
+    needs: database
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: { name: production, url: "${{ vars.API_URL }}" }
+    permissions: { contents: read, packages: write }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env: { TOKEN: "${{ github.token }}" }
+      - name: Make this release the one that production runs
+        run: podman pull "$IMAGE:$GITHUB_SHA" && podman tag "$IMAGE:$GITHUB_SHA" "$IMAGE:production" && podman push "$IMAGE:production"
+      - name: Tell the container host
+        run: for hook in "$API_DEPLOY_HOOK" "$WORKER_DEPLOY_HOOK"; do if [ -n "$hook" ]; then curl -fsS -X POST -o /dev/null "$hook"; fi; done
+        env: { API_DEPLOY_HOOK: "${{ secrets.API_DEPLOY_HOOK }}", WORKER_DEPLOY_HOOK: "${{ secrets.WORKER_DEPLOY_HOOK }}" }
+      - run: scripts/wait-for-release.sh "$API_URL" "$GITHUB_SHA"
+        env: { API_URL: "${{ vars.API_URL }}" }
+
+  web:
+    needs: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    strategy:
+      matrix:
+        include:
+          - { project: VERCEL_PROJECT_CUSTOMER, site: CUSTOMER_URL }
+          - { project: VERCEL_PROJECT_ADMIN, site: ADMIN_URL }
+          - { project: VERCEL_PROJECT_VENDOR, site: VENDOR_URL }
+          - { project: VERCEL_PROJECT_SERVICE, site: SERVICE_URL }
+          - { project: VERCEL_PROJECT_DISTRIBUTION, site: DISTRIBUTION_URL }
+    env: { VERCEL_TOKEN: "${{ secrets.VERCEL_TOKEN }}", VERCEL_ORG_ID: "${{ vars.VERCEL_ORG_ID }}", VERCEL_PROJECT_ID: "${{ vars[matrix.project] }}", SITE: "${{ vars[matrix.site] }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm install --global pnpm@10.28.0 vercel@69.10.0
+      - run: vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+      - run: vercel build --prod --token="$VERCEL_TOKEN"
+      - run: vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+      - name: The site answers and reaches the API
+        run: |
+          curl -fsS --retry 10 --retry-delay 5 --retry-all-errors -o /dev/null "$SITE"
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null "$SITE/api/v1/categories"

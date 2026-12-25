@@ -20,8 +20,10 @@
     "db:migrate": "pnpm --filter @aquaflow/api db:migrate",
     "db:seed": "pnpm --filter @aquaflow/api db:seed",
     "docs:generate": "pnpm --filter @aquaflow/api docs:generate",
-    "check:no-redis": "node scripts/check-no-redis.mjs",
-    "check:secrets": "node scripts/check-secrets.mjs"
+    "check:policies": "node scripts/check-policies.mjs",
+    "check:docs": "node scripts/check-docs.mjs",
+    "check:migrations": "pnpm --filter @aquaflow/api check:migrations",
+    "load-test": "node scripts/load-test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

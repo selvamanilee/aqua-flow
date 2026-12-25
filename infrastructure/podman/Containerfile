@@ -1,0 +1,51 @@
+# One image source for the API and the worker, and a second target for migrations.
+#   podman build -f infrastructure/podman/Containerfile --target runtime -t aquaflow-api .
+#   podman build -f infrastructure/podman/Containerfile --target migrate -t aquaflow-migrate .
+# The build context is the repository root.
+
+FROM docker.io/library/node:22-bookworm-slim AS base
+ENV CI=1 NEXT_TELEMETRY_DISABLED=1 TURBO_TELEMETRY_DISABLED=1
+RUN npm install --global pnpm@10.28.0 turbo@2.11.17
+WORKDIR /repo
+
+# Only the API and the packages it needs, so a change in a web app does not rebuild this image.
+FROM base AS pruned
+COPY . .
+RUN turbo prune @aquaflow/api --docker
+
+FROM base AS build
+COPY --from=pruned /repo/out/json/ ./
+RUN pnpm install --frozen-lockfile
+COPY --from=pruned /repo/out/full/ ./
+COPY tsconfig.base.json ./
+RUN pnpm exec turbo run build --filter=@aquaflow/api...
+# A folder with the built API and its production dependencies, and nothing else. The Prisma command line and what it needs
+# come along as a peer of the Prisma client; only the "migrate" target uses them.
+RUN pnpm --filter @aquaflow/api deploy --prod --legacy /app && cd /app \
+  && rm -rf src test scripts .turbo jest.config.js tsconfig*.json prisma.config.ts \
+  && cd node_modules/.pnpm && rm -rf prisma@* @prisma+studio-core@* @prisma+engines@* @prisma+dev@* effect@* @electric-sql+* typescript@* react@* react-dom@* @radix-ui+* elkjs@* remeda@* mysql2@* \
+  && find /app/node_modules -xtype l -delete
+
+# Applies migrations and reference data. It runs once per release, before the new API starts, and never on its own.
+FROM build AS migrate
+WORKDIR /repo/apps/api
+USER node
+CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node dist/seed.js"]
+
+FROM docker.io/library/node:22-bookworm-slim AS runtime
+ENV NODE_ENV=production PORT=4000
+# npm and yarn are for building. Without them there is less to attack and less to patch.
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn* /opt/yarn*
+WORKDIR /app
+COPY --from=build --chown=root:root /app ./
+RUN mkdir .storage && chown node:node .storage
+# The process cannot change its own code: files belong to root, it runs as "node".
+USER node
+# Last, so that a new commit alone does not rebuild the layers above.
+ARG RELEASE=local
+ENV RELEASE=$RELEASE
+EXPOSE 4000 4001
+# Node is started directly, so it receives SIGTERM and finishes open requests and running jobs before it stops.
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --retries=3 CMD ["node", "-e", "const w=process.env.AQUAFLOW_ROLE==='worker';fetch(w?`http://127.0.0.1:${process.env.WORKER_HEALTH_PORT||4001}`:`http://127.0.0.1:${process.env.PORT}/health/ready`).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "--enable-source-maps", "dist/main.js"]

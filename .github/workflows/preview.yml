@@ -1,0 +1,29 @@
+# Puts the web apps of a pull request on Vercel preview addresses. They talk to the preview API, never to production.
+name: Preview
+on: { pull_request: {} }
+permissions: { contents: read }
+concurrency: { group: "preview-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  web:
+    # Pull requests from forks get no credentials, so there is nothing to deploy them with.
+    if: github.event.pull_request.head.repo.full_name == github.repository && vars.VERCEL_ORG_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: preview
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { app: customer-web, project: VERCEL_PROJECT_CUSTOMER }
+          - { app: admin-web, project: VERCEL_PROJECT_ADMIN }
+          - { app: vendor-web, project: VERCEL_PROJECT_VENDOR }
+          - { app: service-operations-web, project: VERCEL_PROJECT_SERVICE }
+          - { app: distribution-web, project: VERCEL_PROJECT_DISTRIBUTION }
+    env: { VERCEL_TOKEN: "${{ secrets.VERCEL_TOKEN }}", VERCEL_ORG_ID: "${{ vars.VERCEL_ORG_ID }}", VERCEL_PROJECT_ID: "${{ vars[matrix.project] }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm install --global pnpm@10.28.0 vercel@69.10.0
+      - run: vercel pull --yes --environment=preview --token="$VERCEL_TOKEN"
+      - run: vercel build --token="$VERCEL_TOKEN"
+      - run: echo "${{ matrix.app }} $(vercel deploy --prebuilt --token="$VERCEL_TOKEN")" >> "$GITHUB_STEP_SUMMARY"

@@ -2,7 +2,7 @@
 
 # Endpoint reference
 
-430 operations. Conventions for errors, paging, idempotency and tenancy are in the [API specification](README.md). The complete machine-readable contract is [openapi.json](openapi.json).
+432 operations. Conventions for errors, paging, idempotency and tenancy are in the [API specification](README.md). The complete machine-readable contract is [openapi.json](openapi.json).
 
 - [Authentication](#authentication) (12)
 - [Users](#users) (6)
@@ -12,7 +12,7 @@
 - [Vendor registration](#vendor-registration) (13)
 - [Vendors](#vendors) (8)
 - [Compliance](#compliance) (10)
-- [Catalogue](#catalogue) (24)
+- [Catalogue](#catalogue) (25)
 - [Promotions](#promotions) (10)
 - [Cart and checkout](#cart-and-checkout) (8)
 - [Orders](#orders) (4)
@@ -25,7 +25,7 @@
 - [Deliveries](#deliveries) (13)
 - [Fleet](#fleet) (12)
 - [RO service catalogue](#ro-service-catalogue) (11)
-- [RO service jobs](#ro-service-jobs) (26)
+- [RO service jobs](#ro-service-jobs) (27)
 - [Technicians](#technicians) (10)
 - [AMC and warranties](#amc-and-warranties) (13)
 - [Production](#production) (22)
@@ -659,6 +659,13 @@ Create a product with variants and prices. Access: `catalog.manage`.
 Body: `categoryId` uuid; `name` string; `description`? string; `brand`? string; `productType` WATER_BOTTLE / WATER_JAR / RO_PURIFIER / FILTER / SPARE_PART / ACCESSORY; `hsnCode`? string; `gstRate`? string or number; `isReturnableJar`? boolean; `jarDeposit`? string or number; `attributes`? object; `variants` { sku, barcode?, name, volumeMl?, packSize?, mrp, prices }[].
 
 Returns: `Product`.
+
+#### `GET /api/v1/products/variants`
+
+
+Sizes of my products with free stock, for pickers. Access: `catalog.read` or `inventory.read`. Paginated.
+
+Returns: `ProductVariant` list.
 
 #### `GET /api/v1/products/{id}`
 
@@ -1944,6 +1951,11 @@ Technicians for this job, best match first. Access: `services.manage`.
 
 Returns: `Technician`.
 
+#### `GET /api/v1/service-tickets/{id}/parts`
+
+
+Parts the technician can quote or fit on this job. Access: `services.execute`. Paginated.
+
 #### `POST /api/v1/service-tickets/{id}/photos`
 
 
@@ -1999,7 +2011,7 @@ Returns: `ServiceAssignment`.
 
 Arrive on site. Access: `services.execute`.
 
-Body: `assignmentId` uuid; `latitude`? number; `longitude`? number.
+Body: `id`? uuid; `assignmentId` uuid; `latitude`? number; `longitude`? number.
 
 Returns: `ServiceVisit`.
 
@@ -2049,7 +2061,7 @@ Returns: `ServiceWorkOrder` list.
 
 Start the work. Access: `services.execute`.
 
-Body: `ticketId` uuid.
+Body: `id`? uuid; `ticketId` uuid.
 
 Returns: `ServiceWorkOrder`.
 

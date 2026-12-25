@@ -1,0 +1,9 @@
+# Reads the metrics of the API. Put the value of METRICS_TOKEN into the file "metrics-token" next to this one (never commit it).
+global: { scrape_interval: 30s, evaluation_interval: 30s }
+rule_files: [alerts.yml]
+scrape_configs:
+  - job_name: aquaflow-api
+    metrics_path: /metrics
+    authorization: { type: Bearer, credentials_file: /etc/prometheus/metrics-token }
+    # Every instance of the API has counters of its own, so list or discover all of them and not the load balancer.
+    static_configs: [{ targets: ["api:4000"] }]
