@@ -97,6 +97,7 @@ export class OrderService {
     });
     payments.onRefunded((tx, r) => this.onRefunded(tx, r));
     jobs.register('order.expire', (p) => this.expire(p.orderId));
+    jobs.on('order.delivered', 'review-request', (e) => this.askForReview(e.aggregateId));
   }
   private history(tx: Tx, orderId: string, from: string | null, to: string, remarks?: string, vendorOrderId?: string) { return tx.orderStatusHistory.create({ data: { orderId, vendorOrderId, fromStatus: from, toStatus: to, actorId: ctx().userId, remarks } }); }
 
@@ -184,7 +185,6 @@ export class OrderService {
     await this.history(tx, orderId, order.status, 'CONFIRMED');
     await this.notify.notify(tx, [order.customer.userId], 'order.confirmed', { number: order.orderNo, total: `₹${order.grandTotal.toFixed(2)}` }, { link: `/orders/${order.id}` });
     for (const vo of order.vendorOrders) await this.notify.notifyTenant(tx, vo.tenantId, 'orders.fulfil', 'order.new', { number: vo.vendorOrderNo, total: `₹${vo.total.toFixed(2)}` }, `/orders/${vo.id}`);
-    await this.jobs.emit(tx, 'order.confirmed', 'Order', orderId, { orderNo: order.orderNo });
   }
   /** Unpaid orders give their stock back. Payments are locked before the order, the same sequence as a capture. */
   private expire(orderId: string): Promise<void> {
@@ -352,6 +352,18 @@ export class OrderService {
       }
       await this.jobs.emit(tx, 'order.delivered', 'VendorOrder', id, { vendorOrderNo: vo.vendorOrderNo }, vo.tenantId);
       return vo;
+    });
+  }
+  /** Runs after the delivery has committed, so a problem here can never hold up a handover. Products the customer has reviewed before are left out. */
+  private async askForReview(vendorOrderId: string): Promise<void> {
+    await inTx(this.db, async (tx) => {
+      const vo = await tx.vendorOrder.findUnique({ where: { id: vendorOrderId }, include: { order: { include: { customer: { select: { id: true, userId: true } } } }, orderItems: { include: { variant: { select: { productId: true } } } } } });
+      if (!vo || vo.status !== 'DELIVERED') return;
+      const reviewed = new Set((await tx.productReview.findMany({ where: { customerId: vo.order.customer.id, productId: { in: vo.orderItems.map((i) => i.variant.productId) } }, select: { productId: true } })).map((r) => r.productId));
+      const item = vo.orderItems.find((i) => !reviewed.has(i.variant.productId));
+      const link = `/orders/${vo.orderId}`;
+      if (!item || (await tx.notification.findFirst({ where: { userId: vo.order.customer.userId, type: 'order.review', link } }))) return;
+      await this.notify.notify(tx, [vo.order.customer.userId], 'order.review', { product: item.productName, number: vo.vendorOrderNo }, { link });
     });
   }
   async moveJars(tx: Tx, vo: VendorOrder, customer: string, issued: number, collected: number): Promise<void> {

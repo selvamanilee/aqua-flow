@@ -170,6 +170,9 @@ describe('Workflow 2: water purchase', () => {
     const orderItemId = order.vendorOrders[0].orderItems[0].id;
     await fails(c.actor.post(`products/${p.id}/reviews`, { orderItemId, rating: 5 }), 'NOT_PURCHASED');
     await h.world.deliver(owner, c.actor, order, order.vendorOrders[0].id, partner);
+    await h.drain(); await h.drain();
+    const asked = (await c.actor.get('notifications?filter_type=order.review')).data;
+    expect(asked).toHaveLength(1); expect(asked[0].link).toBe(`/orders/${order.id}`); // the event reached its subscriber exactly once
     await c.actor.post(`products/${p.id}/reviews`, { orderItemId, rating: 4, title: 'Fresh' });
     await fails(c.actor.post(`products/${p.id}/reviews`, { orderItemId, rating: 1 }), 409);
     expect((await new Actor(h.base).get(`products/${p.id}/reviews`)).data[0].rating).toBe(4);

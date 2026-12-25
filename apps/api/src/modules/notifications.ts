@@ -24,6 +24,7 @@ export const TEMPLATES: Record<string, { subject: string; body: string; channels
   'order.confirmed': { subject: 'Order {{number}} confirmed', body: 'We have your order {{number}} for {{total}}.', channels: ['IN_APP', 'SMS', 'WHATSAPP'] },
   'order.new': { subject: 'New order {{number}}', body: 'Accept order {{number}} worth {{total}} to start preparing it.', channels: ['IN_APP', 'SMS'] },
   'order.status': { subject: 'Order {{number}}: {{status}}', body: 'Your order {{number}} is now {{status}}. {{remarks}}', channels: ['IN_APP', 'SMS'] },
+  'order.review': { subject: 'How was {{product}}?', body: 'Order {{number}} has arrived. A short review helps other customers choose.', channels: ['IN_APP'] },
   'order.expired': { subject: 'Order {{number}} was not paid', body: 'Order {{number}} was cancelled because the payment was not completed in time.', channels: ['IN_APP'] },
   'delivery.assigned': { subject: 'New delivery {{number}}', body: 'Delivery {{number}} is assigned to you for {{date}}.', channels: ['IN_APP', 'SMS'] },
   'delivery.started': { subject: 'Your order is on the way', body: 'Order {{number}} is out for delivery. Give the code shown in your order to the delivery partner only after you receive the goods.', channels: ['IN_APP', 'SMS', 'WHATSAPP'] },
