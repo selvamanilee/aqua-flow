@@ -17,7 +17,7 @@ import { NotificationService } from './notifications';
 import { ProductionService } from './production';
 import { StockService } from './stock';
 
-const PARTY = { select: { id: true, name: true, code: true } } as const;
+const PARTY = { select: { id: true, name: true, slug: true } } as const;
 const SELLERS = ['MANUFACTURER', 'WATER_COMPANY', 'DISTRIBUTOR', 'WHOLESALER'] as const;
 const RESERVED: DistributionStatus[] = ['APPROVED', 'PARTIALLY_DISPATCHED', 'DISPATCHED'];
 const ORDER = { supplierTenant: PARTY, buyerTenant: PARTY } as const;

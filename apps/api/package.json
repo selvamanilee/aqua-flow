@@ -15,7 +15,7 @@
     "start:worker": "node dist/worker.js",
     "test": "pnpm test:unit",
     "test:unit": "jest --selectProjects unit",
-    "test:integration": "jest --selectProjects integration --runInBand",
+    "test:integration": "jest --selectProjects integration",
     "docs:generate": "node dist/docs.js"
   },
   "dependencies": {

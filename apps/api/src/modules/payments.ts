@@ -263,6 +263,9 @@ export class PaymentService {
 @ApiTags('Payments') @Controller()
 export class PaymentsController {
   constructor(private readonly payments: PaymentService, private readonly db: Db) {}
+  // Declared first: "webhooks/sandbox" would otherwise match ":id/sandbox".
+  @Post('payments/webhooks/:provider') @Route({ summary: 'Signed provider notifications', public: true, status: 200 })
+  webhook(@Param('provider') provider: string, @Req() req: RawBodyRequest<Request>, @Headers('x-razorpay-signature') a?: string, @Headers('x-sandbox-signature') b?: string) { return this.payments.webhook(provider, req.rawBody ?? Buffer.alloc(0), a ?? b); }
   @Get('payments') @Route({ summary: 'Payments in scope', can: ['payments.read', 'orders.place'], paged: true, returns: 'Payment' })
   list(@Filter() q: v.ListQuery) {
     const c = ctx();
@@ -271,8 +274,6 @@ export class PaymentsController {
   @Post('payments/:id/session') @Route({ summary: 'Start or retry an online payment', can: ['orders.place', 'distribution.buy'] }) session(@Param('id', ParseUUIDPipe) id: string) { return this.payments.session(id); }
   @Post('payments/:id/confirm') @Route({ summary: 'Confirm a payment returned by the gateway', can: ['orders.place', 'distribution.buy'], body: v.paymentConfirm }) confirm(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.paymentConfirm>) { return this.payments.confirm(id, b); }
   @Post('payments/:id/sandbox') @Route({ summary: 'Development only: simulate the gateway result', can: ['orders.place', 'distribution.buy'], body: v.devPayment }) sandbox(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.devPayment>) { return this.payments.sandboxComplete(id, b.outcome); }
-  @Post('payments/webhooks/:provider') @Route({ summary: 'Signed provider notifications', public: true, status: 200 })
-  webhook(@Param('provider') provider: string, @Req() req: RawBodyRequest<Request>, @Headers('x-razorpay-signature') a?: string, @Headers('x-sandbox-signature') b?: string) { return this.payments.webhook(provider, req.rawBody ?? Buffer.alloc(0), a ?? b); }
   @Post('payments/wallet-topup') @Route({ summary: 'Add money to my wallet', can: ['orders.place'], body: v.walletTopup })
   async topup(@Input() b: In<typeof v.walletTopup>) { const p = await inTx(this.db, (tx) => this.payments.create(tx, { customerId: customerId(), purpose: 'WALLET_TOPUP', referenceId: customerId(), method: 'ONLINE', amount: b.amount, allocations: [] })); return this.payments.session(p.id); }
 

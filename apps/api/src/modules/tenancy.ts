@@ -15,6 +15,8 @@ import { NotificationService } from './notifications';
 
 const PUBLIC_USER = { id: true, fullName: true, email: true, phone: true, status: true, lastLoginAt: true, createdAt: true } as const;
 
+const STAFF_ROLES = ['BRANCH_MANAGER', 'WAREHOUSE_MANAGER'];
+
 @Injectable()
 export class MemberService {
   constructor(private readonly db: Db, private readonly audit: AuditService, private readonly notify: NotificationService) {}
@@ -41,7 +43,8 @@ export class MemberService {
     for (const code of codes) {
       const role = ROLE_BY_CODE[code];
       if (!role) throw badRequest('ROLE_UNKNOWN', `Role ${code} does not exist`);
-      const operational = role.group === 'Operational';
+      // Staff roles stay inside the business and hold less than its owner; one that covers a line of business it does not run grants nothing.
+      const operational = role.group === 'Operational' || STAFF_ROLES.includes(code);
       if (!operational && role.permissions.some((p) => !mine.has(p))) throw forbidden(`You cannot assign the ${role.name} role`);
     }
   }

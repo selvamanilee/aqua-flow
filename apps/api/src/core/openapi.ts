@@ -30,7 +30,7 @@ const TYPES: Record<string, object> = { String: { type: 'string' }, Int: { type:
 
 /** Response schemas come straight from the data model, so documentation and database cannot drift apart. */
 export function modelSchemas(): Record<string, any> {
-  const out: Record<string, any> = { Error: { type: 'object', required: ['error'], properties: { error: { type: 'object', required: ['code', 'message', 'requestId'], properties: { code: { type: 'string', example: 'OUT_OF_STOCK' }, message: { type: 'string' }, details: {}, requestId: { type: 'string' } } } } } };
+  const out: Record<string, any> = { Error: { type: 'object', required: ['statusCode', 'code', 'message', 'requestId', 'timestamp'], properties: { statusCode: { type: 'integer', example: 409 }, code: { type: 'string', example: 'OUT_OF_STOCK' }, message: { type: 'string' }, details: { description: 'Field errors as [{ path, message }] or extra facts' }, requestId: { type: 'string' }, timestamp: { type: 'string', format: 'date-time' } } } };
   const { models, enums } = readSchema();
   for (const m of models) {
     const properties: Record<string, any> = {};

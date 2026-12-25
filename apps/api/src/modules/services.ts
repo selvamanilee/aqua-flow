@@ -130,6 +130,8 @@ export class ServiceJobService {
       const t = found(await tx.serviceTicket.findUnique({ where: { id: b.ticketId }, include: { booking: { include: { serviceProduct: true } } } }), 'Service ticket');
       if (!['OPEN', 'ASSIGNED'].includes(t.status)) throw conflict('ALREADY_STARTED', 'The visit has already started');
       await lock(tx, 'technicians', b.technicianId);
+      const tech = found(await tx.technician.findUnique({ where: { id: b.technicianId } }), 'Technician');
+      if (tech.status !== 'VERIFIED') throw conflict('TECHNICIAN_NOT_AVAILABLE', `${tech.fullName} is not verified yet`);
       const choice = found((await this.candidates(tx, t.id, b.scheduledDate, b.slot)).find((c) => c.id === b.technicianId), 'Technician');
       if (!choice.eligible) throw conflict('TECHNICIAN_NOT_AVAILABLE', `${choice.fullName}: ${choice.reasons.join(', ').toLowerCase()}`);
       const scheduledDate = b.scheduledDate ? day(b.scheduledDate) : t.booking.scheduledDate; const slot = b.slot ?? t.booking.slot;

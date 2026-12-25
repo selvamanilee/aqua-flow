@@ -66,8 +66,7 @@ export class AuthGuard implements CanActivate {
     }
     if (scope === 'tenant') {
       const tenantId = req.header('x-tenant-id');
-      c.mode = 'tenant';
-      if (!tenantId) return; // identity endpoints work before a business is chosen; the data layer fails closed
+      if (!tenantId) { c.mode = 'tenant'; return; } // identity endpoints work before a business is chosen; the data layer fails closed
       if (!/^[0-9a-f-]{36}$/i.test(tenantId)) throw badRequest('INVALID_TENANT', 'The business account is not valid');
       const membership = await this.db.membership.findUnique({ where: { tenantId_userId: { tenantId, userId: user.id } }, select: { status: true, tenant: { select: { status: true, deletedAt: true } } } });
       if (!membership || membership.status !== 'ACTIVE' || membership.tenant.deletedAt) throw forbidden('You are not a member of this business');
@@ -75,6 +74,7 @@ export class AuthGuard implements CanActivate {
       const granted = await use(user.userRoles.filter((r) => r.tenantId === tenantId));
       c.permissions = membership.tenant.status === 'ACTIVE' ? granted : new Set([...granted].filter((p) => ONBOARDING.has(p as Permission)));
       c.tenantId = tenantId;
+      c.mode = 'tenant'; // only now: the data layer returns nothing in tenant mode without a tenant
       return;
     }
     c.mode = 'customer';
