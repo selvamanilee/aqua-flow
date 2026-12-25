@@ -15,7 +15,7 @@
     "test": "turbo run test",
     "test:unit": "turbo run test:unit",
     "test:integration": "pnpm --filter @aquaflow/api test:integration",
-    "test:e2e": "pnpm --filter @aquaflow/e2e test",
+    "test:e2e": "pnpm --filter @aquaflow/e2e test:e2e",
     "db:generate": "pnpm --filter @aquaflow/api db:generate",
     "db:migrate": "pnpm --filter @aquaflow/api db:migrate",
     "db:seed": "pnpm --filter @aquaflow/api db:seed",

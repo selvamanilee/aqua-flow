@@ -13,8 +13,8 @@
     "build:web": { "dependsOn": ["^build"], "outputs": ["dist-web/**"], "env": ["EXPO_PUBLIC_*"] },
     "typecheck": { "dependsOn": ["^build"], "outputs": [] },
     "lint": { "dependsOn": ["^build"], "outputs": [] },
-    "test": { "dependsOn": ["^build"], "outputs": ["coverage/**"] },
-    "test:unit": { "dependsOn": ["^build"], "outputs": ["coverage/**"] },
+    "test": { "dependsOn": ["^build"], "outputs": [] },
+    "test:unit": { "dependsOn": ["^build"], "outputs": [] },
     "dev": { "cache": false, "persistent": true, "dependsOn": ["^build"] }
   }
 }

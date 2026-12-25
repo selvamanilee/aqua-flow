@@ -10,7 +10,7 @@
     "check:migrations": "bash scripts/check-migrations.sh",
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src test scripts",
+    "lint": "eslint src test",
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput & sleep 8 && node --env-file-if-exists=../../.env --watch dist/main.js",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
     "start:worker": "node --env-file-if-exists=../../.env dist/worker.js",

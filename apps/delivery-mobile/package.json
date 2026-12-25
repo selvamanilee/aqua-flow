@@ -10,7 +10,7 @@
     "build": "expo export --platform android --platform ios",
     "build:web": "expo export --platform web --output-dir dist-web",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint app"
+    "lint": "eslint app lib"
   },
   "dependencies": {
     "@aquaflow/api-client": "workspace:*",
