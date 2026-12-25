@@ -43,7 +43,7 @@ Related phases were built together, so commits and the three migrations span sev
 | Container image: vulnerabilities rated high or critical with a fix | None |
 | `vercel build` for the five projects | Passes |
 | Backup and restore drill | Passes, and detects damage |
-| GitHub Actions | `ci.yml` passes with all nine jobs ([run](https://github.com/selvamanilee/aqua-flow/actions/runs/51820583032)), `security.yml` passes; its code scanning findings are listed under *Security* in GitHub. `preview.yml`, `release.yml` and `rollback.yml` have never run, because they need the accounts of phase 23 |
+| GitHub Actions | `ci.yml` passes with all nine jobs ([run](https://github.com/selvamanilee/aqua-flow/actions/runs/51827698721)), `security.yml` passes; its code scanning findings are listed under *Security* in GitHub. `preview.yml`, `release.yml` and `rollback.yml` have never run, because they need the accounts of phase 23 |
 
 ## Technical risks
 
