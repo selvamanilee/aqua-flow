@@ -2,7 +2,7 @@ import { allocate, fromMinor, Minor, percentOf, taxIncluded, toMinor } from './m
 
 type Num = string | number | { toString(): string };
 export interface PriceTier { priceType: 'RETAIL' | 'WHOLESALE'; minQty: number; price: Num; validFrom?: Date | string | null; validTo?: Date | string | null; active?: boolean }
-export interface PricingLine { key: string; vendorId: string; quantity: number; unitPrice: Num; gstRate: Num; taxInclusive: boolean; depositPerUnit: Num }
+export interface PricingLine { key: string; vendorId: string; quantity: number; unitPrice: Num; gstRate: Num; taxInclusive: boolean; depositPerUnit: Num; /** Jars that need a deposit; empties the customer already holds are exchanged without one. */ depositQty?: number }
 export interface VendorTerms { vendorId: string; deliveryFee: Num; freeDeliveryAbove?: Num | null; minOrderAmount?: Num | null }
 export interface CouponTerms { type: 'PERCENT' | 'FLAT'; value: Num; maxDiscount?: Num | null; minOrder?: Num | null; vendorId?: string | null }
 export interface PricedLine { key: string; vendorId: string; unitPrice: string; gross: string; discount: string; taxable: string; tax: string; deposit: string; total: string }
@@ -39,7 +39,7 @@ export function priceCart(lines: PricingLine[], vendors: VendorTerms[], coupon?:
   const priced = lines.map((line, i) => {
     const net = gross[i] - discounts[i];
     const tax = line.taxInclusive ? taxIncluded(net, line.gstRate) : percentOf(net, line.gstRate);
-    const deposit = toMinor(line.depositPerUnit) * line.quantity;
+    const deposit = toMinor(line.depositPerUnit) * (line.depositQty ?? line.quantity);
     const payable = (line.taxInclusive ? net : net + tax) + deposit;
     return { key: line.key, vendorId: line.vendorId, unit: toMinor(line.unitPrice), gross: gross[i], discount: discounts[i], taxable: line.taxInclusive ? net - tax : net, tax, deposit, total: payable };
   });

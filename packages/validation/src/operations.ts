@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SERVICE_TYPES, TIME_SLOTS } from '@aquaflow/types';
 import { bankAccount } from './identity';
-import { count, isoDay, latitude, longitude, money, optionalText, phone, positiveMoney, postalCode, quantity, rate, text, uuid } from './common';
+import { count, isoDay, latitude, listQuery, longitude, money, optionalText, phone, positiveMoney, postalCode, quantity, rate, text, uuid } from './common';
 
 const slot = z.enum(TIME_SLOTS);
 const decimal = z.coerce.number().min(0).max(1_000_000);
@@ -9,6 +9,7 @@ const decimal = z.coerce.number().min(0).max(1_000_000);
 // RO services -----------------------------------------------------------------------------
 export const serviceCategory = z.object({ name: text(100), slug: z.string().regex(/^[a-z0-9-]{2,60}$/), serviceType: z.enum(SERVICE_TYPES), description: optionalText(500), icon: optionalText(60), sortOrder: count.default(0), active: z.boolean().default(true) });
 export const serviceProduct = z.object({ categoryId: uuid, name: text(160), description: optionalText(3000), serviceType: z.enum(SERVICE_TYPES), visitCharge: money.default('0'), basePrice: money, gstRate: rate.default('18'), durationMins: count.max(1440).default(60), warrantyDays: count.max(3650).default(30), technicianShare: rate.default('40'), active: z.boolean().default(true) });
+export const serviceQuery = listQuery.extend({ postalCode: postalCode.optional(), serviceType: z.enum(SERVICE_TYPES).optional(), category: z.string().max(60).optional() });
 export const serviceBooking = z.object({ serviceProductId: uuid, addressId: uuid, scheduledDate: isoDay, slot, notes: optionalText(1000), assetDetails: z.object({ brand: optionalText(80), model: optionalText(80), ageYears: count.max(50).optional() }).default({}), warrantyId: uuid.optional() });
 export const reschedule = z.object({ scheduledDate: isoDay, slot });
 export const serviceAssignment = z.object({ ticketId: uuid, technicianId: uuid, scheduledDate: isoDay.optional(), slot: slot.optional() });
@@ -21,6 +22,8 @@ export const workOrderStart = z.object({ ticketId: uuid });
 export const partUsage = z.object({ variantId: uuid, quantity: quantity.max(1000), warehouseId: uuid.optional(), serialNo: optionalText(80) });
 export const servicePhoto = z.object({ fileId: uuid, kind: z.enum(['BEFORE', 'AFTER', 'PART', 'SITE']), caption: optionalText(200) });
 export const workOrderComplete = z.object({ otp: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from the customer'), signedByName: text(120), completionNotes: text(2000), paymentCollected: z.boolean().default(false) });
+export const visitClose = z.object({ paymentCollected: z.boolean().default(false) });
+export const warrantyVoid = z.object({ reason: text(500) });
 export const serviceFeedback = z.object({ rating: z.coerce.number().int().min(1).max(5), comments: optionalText(1000) });
 export const technician = z.object({
   fullName: text(120), phone, email: z.email().optional(), skills: z.array(z.object({ serviceType: z.enum(SERVICE_TYPES), level: z.coerce.number().int().min(1).max(5).default(1) })).min(1, 'Choose at least one skill'), serviceAreas: z.array(postalCode).min(1, 'Add at least one PIN code').max(200),

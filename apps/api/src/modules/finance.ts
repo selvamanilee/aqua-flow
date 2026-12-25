@@ -1,6 +1,6 @@
 import { Controller, Get, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { fromMinor, priceExclusive, todayIn, toMinor } from '@aquaflow/shared';
+import { commissionFor, fromMinor, priceExclusive, todayIn, toMinor } from '@aquaflow/shared';
 import type { BeneficiaryType } from '@aquaflow/types';
 import * as v from '@aquaflow/validation';
 import { AuditService } from '../core/audit.service';
@@ -17,7 +17,7 @@ import { nextTaxNumber } from '../core/numbers';
 import { NotificationService } from './notifications';
 
 type Amount = string | number | Prisma.Decimal;
-export interface LedgerPost { type: BeneficiaryType; id: string; tenantId: string; entryType: LedgerEntryType; direction: LedgerDirection; amount: Amount; referenceType: string; referenceId: string; description?: string; availableAt?: Date }
+export interface LedgerPost { type: BeneficiaryType; id: string; tenantId: string; entryType: LedgerEntryType; direction: LedgerDirection; amount: Amount; referenceType: string; referenceId: string; description?: string; availableAt?: Date; settlementId?: string }
 
 /** Four ledgers share one shape and one posting routine. `account` is the row whose lock serialises the balance. */
 export const LEDGERS = {
@@ -37,12 +37,23 @@ export class LedgerService {
     const l = LEDGERS[p.type];
     await lock(tx, l.table, p.id);
     const account = await (tx as any)[l.account].update({ where: { id: p.id }, data: { ledgerBalance: { [p.direction === 'CREDIT' ? 'increment' : 'decrement']: fromMinor(amount) } }, select: { ledgerBalance: true } });
-    await (tx as any)[l.ledger].create({ data: { tenantId: p.tenantId, [l.key]: p.id, entryType: p.entryType, direction: p.direction, amount: fromMinor(amount), balanceAfter: account.ledgerBalance, referenceType: p.referenceType, referenceId: p.referenceId, description: p.description, availableAt: p.availableAt ?? new Date() } });
+    await (tx as any)[l.ledger].create({ data: { tenantId: p.tenantId, [l.key]: p.id, entryType: p.entryType, direction: p.direction, amount: fromMinor(amount), balanceAfter: account.ledgerBalance, referenceType: p.referenceType, referenceId: p.referenceId, description: p.description, availableAt: p.availableAt ?? new Date(), settlementId: p.settlementId } });
   }
   /** Small sellers have their own account and ledger; every other business uses the vendor ledger. */
   async vendorAccount(tx: Tx, vendorId: string): Promise<{ type: 'VENDOR' | 'SELLER'; id: string; tenantId: string }> {
     const vendor = found(await tx.vendor.findUnique({ where: { id: vendorId }, include: { sellerAccount: { select: { id: true } } } }), 'Vendor');
     return vendor.sellerAccount ? { type: 'SELLER', id: vendor.sellerAccount.id, tenantId: vendor.tenantId } : { type: 'VENDOR', id: vendor.id, tenantId: vendor.tenantId };
+  }
+  /** Income that is recognised when the money arrives (services, contracts): credit, commission and, for cash, the amount already in hand. */
+  async income(tx: Tx, i: { vendorId: string; entryType: 'SERVICE_INCOME' | 'AMC_INCOME'; referenceType: string; referenceId: string; total: string; taxable: string; label: string; cash?: boolean }): Promise<void> {
+    const account = await this.vendorAccount(tx, i.vendorId);
+    const ref = { ...account, referenceType: i.referenceType, referenceId: i.referenceId, availableAt: this.holdUntil() };
+    const rate = await this.commissionRate(tx, i.vendorId);
+    const commission = commissionFor({ subtotal: i.taxable, discount: 0, taxIncludedAmount: 0, rate });
+    await tx.commission.create({ data: { tenantId: account.tenantId, vendorId: i.vendorId, referenceType: i.referenceType, referenceId: i.referenceId, baseAmount: commission.base, rate, amount: commission.amount } });
+    await this.post(tx, { ...ref, entryType: i.entryType, direction: 'CREDIT', amount: i.total, description: i.label });
+    await this.post(tx, { ...ref, entryType: 'COMMISSION', direction: 'DEBIT', amount: commission.amount, description: `Commission ${rate}%` });
+    if (i.cash) await this.post(tx, { ...ref, entryType: 'COD_COLLECTED', direction: 'DEBIT', amount: i.total, description: `Cash collected: ${i.label}` });
   }
   holdUntil(): Date { return new Date(Date.now() + env().SETTLEMENT_HOLD_DAYS * 86_400_000); }
   async commissionRate(tx: Tx, vendorId: string): Promise<string> {
@@ -108,6 +119,7 @@ export class InvoiceService {
     return inTx(this.db, async (tx) => {
       const inv = found(await tx.invoice.findUnique({ where: { id } }), 'Invoice');
       if (ctx().mode === 'tenant' && inv.tenantId !== tenantId()) throw badRequest('NOT_ISSUER', 'Only the supplier can record a receipt');
+      if (ctx().mode === 'tenant' && inv.type === 'ORDER') throw badRequest('PLATFORM_CREDIT', 'AquaFlow paid you for this order and collects the money from the customer itself');
       await asSystem(() => this.applyPayment(tx, id, b.amount));
       await this.audit.record(tx, 'Invoice.payment', 'Invoice', id, { after: b, tenantId: inv.tenantId });
       return tx.invoice.findUnique({ where: { id } });

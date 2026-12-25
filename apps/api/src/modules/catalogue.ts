@@ -70,7 +70,7 @@ export class CatalogueService {
   // Vendor catalogue ---------------------------------------------------------------------------------
   private async savePrices(tx: Tx, variantId: string, tiers: In<typeof v.priceTier>[]): Promise<void> {
     await tx.productPrice.deleteMany({ where: { variantId } });
-    await tx.productPrice.createMany({ data: tiers.map((t) => ({ tenantId: tenantId(), variantId, priceType: t.priceType, minQty: t.minQty, price: t.price, validFrom: optionalDay(t.validFrom), validTo: optionalDay(t.validTo) })) });
+    await tx.productPrice.createMany({ data: tiers.map((t) => ({ tenantId: tenantId(), variantId, priceType: t.priceType, minQty: t.minQty, price: t.price, validFrom: optionalDay(t.validFrom), validTo: t.validTo ? new Date(optionalDay(t.validTo)!.getTime() + 86_399_999) : null })) }); // the last day is included
   }
   private async addVariantTx(tx: Tx, productId: string, input: In<typeof v.variant>) {
     const { prices, ...data } = input;

@@ -8,9 +8,9 @@ import { AuditService } from '../core/audit.service';
 import { customerId } from '../core/auth.guard';
 import { asSystem, ctx } from '../core/context';
 import { docNo, hmac, safeEqual, sha256 } from '../core/crypto';
-import { Db, inTx, lock, Payment, PaymentMethod, PaymentPurpose, Tx } from '../core/db';
+import { Db, inTx, lock, Payment, PaymentMethod, PaymentPurpose, Refund, Tx } from '../core/db';
 import { env } from '../core/env';
-import { badRequest, conflict, DomainError, forbidden, found } from '../core/errors';
+import { badRequest, conflict, DomainError, forbidden, found, notFound } from '../core/errors';
 import { Filter, In, Input, Route } from '../core/http';
 import { JobService } from '../core/jobs';
 import { paginate } from '../core/list';
@@ -100,14 +100,14 @@ export class PaymentService {
   readonly gateway: PaymentGateway = env().PAYMENT_PROVIDER === 'razorpay' ? new RazorpayGateway() : new SandboxGateway();
   private readonly log = new Logger('Payments');
   private readonly onCapture = new Map<PaymentPurpose, CaptureHandler>();
-  private readonly refundListeners: ((tx: Tx, vendorOrderId: string, amount: string, reason: string) => Promise<void>)[] = [];
+  private readonly refundListeners: ((tx: Tx, refund: Refund) => Promise<void>)[] = [];
   private payoutHook: ((ref: string) => Promise<void>) | null = null;
   constructor(private readonly db: Db, private readonly wallet: WalletService, private readonly audit: AuditService, private readonly notify: NotificationService, private readonly jobs: JobService) {
     jobs.register('refund.process', (p) => this.processRefund(p.refundId));
     this.captured('WALLET_TOPUP', async (tx, p) => { await this.wallet.move(tx, p.customerId!, 'CREDIT', p.amount, 'Payment', p.id, 'Wallet top-up'); });
   }
   captured(purpose: PaymentPurpose, handler: CaptureHandler): void { this.onCapture.set(purpose, handler); }
-  refundedAfterDelivery(fn: (tx: Tx, vendorOrderId: string, amount: string, reason: string) => Promise<void>): void { this.refundListeners.push(fn); }
+  onRefunded(fn: (tx: Tx, refund: Refund) => Promise<void>): void { this.refundListeners.push(fn); }
   onPayoutEvent(fn: (ref: string) => Promise<void>): void { this.payoutHook = fn; }
 
   async create(tx: Tx, p: NewPayment): Promise<Payment> {
@@ -116,9 +116,16 @@ export class PaymentService {
     await asSystem(async () => tx.paymentAllocation.createMany({ data: p.allocations.map((a) => ({ paymentId: payment.id, ...a })) }));
     return payment;
   }
+  /** Customers are narrowed by the data layer; a business may only touch payments it makes itself. */
+  private async own(paymentId: string): Promise<Payment> {
+    const c = ctx();
+    const p = found(await this.db.payment.findUnique({ where: { id: paymentId } }), 'Payment');
+    if (c.mode === 'platform' || (c.mode === 'tenant' && p.payerTenantId !== c.tenantId)) throw notFound('Payment');
+    return p;
+  }
   /** Opens (or re-opens) the gateway order. Called after commit: a slow provider must not hold database locks. */
   async session(paymentId: string) {
-    const p = found(await this.db.payment.findUnique({ where: { id: paymentId } }), 'Payment');
+    const p = await this.own(paymentId);
     if (p.method !== 'ONLINE') throw badRequest('NOT_ONLINE', 'This payment is not made online');
     if (!['PENDING', 'FAILED'].includes(p.status)) throw conflict('PAYMENT_CLOSED', 'This payment is already completed or cancelled');
     if (p.providerOrderId && p.provider === 'sandbox') return { paymentId: p.id, amount: p.amount, provider: p.provider, checkout: { sandbox: true, providerOrderId: p.providerOrderId } };
@@ -128,7 +135,7 @@ export class PaymentService {
   }
   /** Browser return leg: the signature proves origin, then the provider is asked for the real status and amount. */
   async confirm(paymentId: string, b: In<typeof v.paymentConfirm>) {
-    const p = found(await this.db.payment.findUnique({ where: { id: paymentId } }), 'Payment');
+    const p = await this.own(paymentId);
     if (p.providerOrderId !== b.providerOrderId || !this.gateway.verifySignature(b)) throw badRequest('SIGNATURE_INVALID', 'The payment could not be verified');
     const actual = await this.gateway.fetchPayment(b.providerPaymentId);
     if (actual.providerOrderId !== b.providerOrderId) throw badRequest('SIGNATURE_INVALID', 'The payment could not be verified');
@@ -137,7 +144,7 @@ export class PaymentService {
   }
   async sandboxComplete(paymentId: string, outcome: 'success' | 'failure') {
     if (!(this.gateway instanceof SandboxGateway)) throw badRequest('NOT_SANDBOX', 'The payment simulator is not available');
-    const p = found(await this.db.payment.findUnique({ where: { id: paymentId } }), 'Payment');
+    const p = await this.own(paymentId);
     if (!p.providerOrderId) throw badRequest('NO_SESSION', 'Start the payment first');
     if (outcome === 'failure') return this.fail(p.id, 'Declined in the payment simulator');
     const providerPaymentId = this.gateway.paymentIdFor(p.providerOrderId);
@@ -246,7 +253,7 @@ export class PaymentService {
       await tx.refund.update({ where: { id }, data: { status: 'SUCCEEDED', completedAt: new Date() } });
       await tx.payment.update({ where: { id: p.id }, data: { refundedAmount: fromMinor(refunded), status: refunded >= toMinor(p.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED' } });
       await tx.paymentTransaction.create({ data: { paymentId: p.id, type: 'REFUND', status: 'SUCCEEDED', amount: r.amount, providerRef: providerRef ?? undefined } });
-      if (r.vendorOrderId) for (const fn of this.refundListeners) await fn(tx, r.vendorOrderId, r.amount.toFixed(2), r.reason);
+      if (r.vendorOrderId) for (const fn of this.refundListeners) await fn(tx, r);
       await this.notify.notify(tx, [r.customer?.userId], 'refund.completed', { number: r.refundNo, amount: r.amount.toFixed(2) }, { link: '/orders' });
       await this.audit.record(tx, 'Refund.succeeded', 'Refund', id, { after: { amount: r.amount, toWallet: r.toWallet } });
     });
@@ -261,13 +268,32 @@ export class PaymentsController {
     const c = ctx();
     return paginate(this.db.payment, q, { where: c.mode === 'tenant' ? { paymentAllocations: { some: { tenantId: c.tenantId } } } : c.mode === 'customer' ? { customerId: customerId() } : {}, search: ['paymentNo', 'providerPaymentId'], filters: ['status', 'method', 'purpose'], sort: ['amount', 'capturedAt'], include: { customer: { select: { name: true } }, ...(c.mode === 'tenant' && { paymentAllocations: { where: { tenantId: c.tenantId } } }) } });
   }
-  @Post('payments/:id/session') @Route({ summary: 'Start or retry an online payment', can: ['orders.place'] }) session(@Param('id', ParseUUIDPipe) id: string) { return this.payments.session(id); }
-  @Post('payments/:id/confirm') @Route({ summary: 'Confirm a payment returned by the gateway', can: ['orders.place'], body: v.paymentConfirm }) confirm(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.paymentConfirm>) { return this.payments.confirm(id, b); }
-  @Post('payments/:id/sandbox') @Route({ summary: 'Development only: simulate the gateway result', can: ['orders.place'], body: v.devPayment }) sandbox(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.devPayment>) { return this.payments.sandboxComplete(id, b.outcome); }
+  @Post('payments/:id/session') @Route({ summary: 'Start or retry an online payment', can: ['orders.place', 'distribution.buy'] }) session(@Param('id', ParseUUIDPipe) id: string) { return this.payments.session(id); }
+  @Post('payments/:id/confirm') @Route({ summary: 'Confirm a payment returned by the gateway', can: ['orders.place', 'distribution.buy'], body: v.paymentConfirm }) confirm(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.paymentConfirm>) { return this.payments.confirm(id, b); }
+  @Post('payments/:id/sandbox') @Route({ summary: 'Development only: simulate the gateway result', can: ['orders.place', 'distribution.buy'], body: v.devPayment }) sandbox(@Param('id', ParseUUIDPipe) id: string, @Input() b: In<typeof v.devPayment>) { return this.payments.sandboxComplete(id, b.outcome); }
   @Post('payments/webhooks/:provider') @Route({ summary: 'Signed provider notifications', public: true, status: 200 })
   webhook(@Param('provider') provider: string, @Req() req: RawBodyRequest<Request>, @Headers('x-razorpay-signature') a?: string, @Headers('x-sandbox-signature') b?: string) { return this.payments.webhook(provider, req.rawBody ?? Buffer.alloc(0), a ?? b); }
   @Post('payments/wallet-topup') @Route({ summary: 'Add money to my wallet', can: ['orders.place'], body: v.walletTopup })
   async topup(@Input() b: In<typeof v.walletTopup>) { const p = await inTx(this.db, (tx) => this.payments.create(tx, { customerId: customerId(), purpose: 'WALLET_TOPUP', referenceId: customerId(), method: 'ONLINE', amount: b.amount, allocations: [] })); return this.payments.session(p.id); }
+
+  @Post('payments/invoices/:id') @Route({ summary: 'Pay the open amount of an invoice online', can: ['orders.place', 'distribution.buy'] })
+  async payInvoice(@Param('id', ParseUUIDPipe) id: string) {
+    const c = ctx();
+    const paymentId = await inTx(this.db, async (tx) => {
+      const inv = found(await tx.invoice.findUnique({ where: { id } }), 'Invoice'); // narrowed to the caller
+      if (c.mode === 'tenant' && inv.buyerTenantId !== c.tenantId) throw notFound('Invoice');
+      await lock(tx, 'invoices', id);
+      const open = fromMinor(toMinor(inv.total) - toMinor(inv.amountPaid) - toMinor(inv.amountCredited));
+      if (toMinor(open) <= 0 || inv.status === 'CANCELLED') throw conflict('NOTHING_DUE', 'This invoice has nothing left to pay');
+      return asSystem(async () => {
+        const waiting = await tx.payment.findMany({ where: { purpose: 'INVOICE', referenceId: id, status: { in: ['PENDING', 'FAILED'] } } });
+        const same = waiting.find((p) => toMinor(p.amount) === toMinor(open));
+        await tx.payment.updateMany({ where: { id: { in: waiting.filter((p) => p !== same).map((p) => p.id) } }, data: { status: 'CANCELLED' } });
+        return (same ?? (await this.payments.create(tx, { customerId: inv.customerId ?? undefined, payerTenantId: inv.buyerTenantId ?? undefined, purpose: 'INVOICE', referenceId: id, method: 'ONLINE', amount: open, allocations: [{ tenantId: inv.tenantId, invoiceId: id, amount: open }] }))).id;
+      });
+    });
+    return this.payments.session(paymentId);
+  }
 
   @Get('refunds') @Route({ summary: 'Refunds in scope', can: ['payments.read', 'orders.place'], paged: true, returns: 'Refund' })
   refunds(@Filter() q: v.ListQuery) { const c = ctx(); return paginate(this.db.refund, q, { where: c.mode === 'tenant' ? { payment: { paymentAllocations: { some: { tenantId: c.tenantId } } } } : {}, search: ['refundNo'], filters: ['status'], include: { payment: { select: { paymentNo: true, method: true } }, customer: { select: { name: true } } } }); }

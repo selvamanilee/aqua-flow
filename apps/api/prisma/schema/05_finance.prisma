@@ -4,7 +4,7 @@ enum PaymentPurpose {
   ORDER
   SERVICE
   AMC
-  DISTRIBUTION
+  INVOICE
   WALLET_TOPUP
 }
 
