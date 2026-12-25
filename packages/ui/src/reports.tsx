@@ -1,0 +1,32 @@
+'use client';
+import { useSession } from '@aquaflow/auth';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useState } from 'react';
+import { Button, Empty, Failure, PageHead, Panel, Skeleton } from './bits';
+import { Columns } from './charts';
+import { useApi } from './data';
+import { cx, date, inr, label, number } from './format';
+import { useDesk } from './overlay';
+
+interface Report { type: string; title: string; period: string | { from: string; to: string } | null; group: string; groups: string[]; columns: { key: string; label: string; kind: string }[]; chart: { x: string; y: string[] } | null; rows: Record<string, any>[]; totals: Record<string, any> | null }
+const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+const back = (n: number): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(Date.now() - n * 86_400_000));
+const RANGES = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last 12 months']] as const;
+export function saveFile(data: Blob | ArrayBuffer | string, name: string, type = 'text/csv'): void { const url = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5_000); }
+
+export function ReportsPage() {
+  const params = useSearchParams(); const router = useRouter(); const path = usePathname(); const { client } = useSession(); const { toast } = useDesk(); const [busy, setBusy] = useState(false);
+  const list = useApi<{ type: string; title: string; groups: string[] }[]>('/reports'); const type = params.get('type') ?? list.data?.[0]?.type ?? null; const from = params.get('from') ?? back(29); const to = params.get('to') ?? today(); const group = params.get('group') ?? undefined;
+  const { data, error, loading, reload } = useApi<Report>(type ? `/reports/${type}` : null, { from, to, group });
+  const put = (c: Record<string, string | null>) => { const p = new URLSearchParams(params.toString()); for (const [k, x] of Object.entries(c)) if (x) p.set(k, x); else p.delete(k); router.replace(`${path}?${p}`, { scroll: false }); };
+  const show = (v: any, kind: string): string => (kind === 'money' ? inr(v) : kind === 'int' || kind === 'number' ? number(v) : kind === 'percent' ? (v === null ? '–' : `${Number(v)}%`) : kind === 'date' ? date(v) : v === null || v === '' ? '–' : /^[A-Z_]+$/.test(String(v)) ? label(v) : String(v));
+  const y = data?.chart ? data.columns.find((c) => c.key === data.chart!.y[0]) : undefined; const right = (k: string): boolean => ['money', 'int', 'number', 'percent'].includes(k);
+  if (list.data && !list.data.length) return <><PageHead title="Reports" /><div className="panel"><Empty title="No reports for your role">Ask the owner of your business if you need one.</Empty></div></>;
+  return <><PageHead title="Reports" actions={<><Button icon="pi-print" onClick={() => window.print()}>Print</Button><Button icon="pi-download" busy={busy} disabled={!data?.rows.length} onClick={async () => { setBusy(true); try { saveFile(await client.download(`/reports/${type}`, { from, to, group, format: 'csv' }) as any, `${type}-${from}-${to}.csv`); toast('Report downloaded'); } catch (e: any) { toast(e.message, 'bad'); } finally { setBusy(false); } }}>Download CSV</Button></>} />
+    <div className="grid items-start gap-5 lg:grid-cols-[13rem_minmax(0,1fr)]"><nav aria-label="Reports" className="no-print"><ul className="flex gap-1 overflow-x-auto lg:grid">{list.data?.map((r) => <li key={r.type}><button type="button" aria-current={r.type === type ? 'page' : undefined} onClick={() => put({ type: r.type, group: null })} className={cx('w-full rounded-md px-3 py-2 text-left whitespace-nowrap', r.type === type ? 'bg-water-wash font-semibold' : 'hover:bg-sunk')}>{r.title}</button></li>)}</ul></nav>
+      <div className="grid min-w-0 gap-5"><div className="no-print flex flex-wrap items-end gap-3"><label className="field"><span className="label">Period</span><select className="input" value={RANGES.find(([n]) => from === back(Number(n) - 1) && to === today())?.[0] ?? ''} onChange={(e) => put(e.target.value ? { from: back(Number(e.target.value) - 1), to: today() } : {})}><option value="">Own dates</option>{RANGES.map(([n, l]) => <option key={n} value={n}>{l}</option>)}</select></label><label className="field"><span className="label">From</span><input type="date" className="input" value={from} max={to} onChange={(e) => put({ from: e.target.value })} /></label><label className="field"><span className="label">To</span><input type="date" className="input" value={to} min={from} onChange={(e) => put({ to: e.target.value })} /></label>{(data?.groups.length ?? 0) > 1 && <label className="field"><span className="label">Grouped by</span><select className="input" value={data!.group} onChange={(e) => put({ group: e.target.value })}>{data!.groups.map((g) => <option key={g} value={g}>{label(g)}</option>)}</select></label>}</div>
+        {error ? <div className="panel"><Failure error={error} retry={reload} /></div> : loading || !data ? <div className="panel"><Skeleton rows={8} /></div> : !data.rows.length ? <div className="panel"><Empty title="Nothing in this period">Choose a longer period.</Empty></div> : <>
+          {y && data.chart && data.rows.length > 1 && <Panel><div className="pt-2.5"><Columns title={y.label} kind={y.kind === 'money' ? 'money' : 'int'} points={data.rows.slice(0, 40).map((r) => ({ label: String(r[data.chart!.x]), value: r[data.chart!.y[0]] ?? 0 }))} /></div></Panel>}
+          <Panel title={data.title} action={data.period === null ? <span className="text-ink-2">As of now</span> : undefined} flush><div className="table-wrap"><table className="data"><thead><tr>{data.columns.map((c) => <th key={c.key} scope="col" className={right(c.kind) ? 'end' : undefined}>{c.label}</th>)}</tr></thead><tbody>{data.rows.map((r, i) => <tr key={i}>{data.columns.map((c) => <td key={c.key} className={right(c.kind) ? 'end' : undefined}>{show(r[c.key], c.kind)}</td>)}</tr>)}</tbody>{data.totals && <tfoot><tr>{data.columns.map((c, i) => <td key={c.key} className={cx('font-semibold', right(c.kind) && 'end')}>{data.totals![c.key] !== undefined ? show(data.totals![c.key], c.kind) : i === 0 ? 'Total' : ''}</td>)}</tr></tfoot>}</table></div></Panel></>}
+      </div></div></>;
+}

@@ -1,0 +1,7 @@
+{
+  "name": "@aquaflow/config",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared build configuration for the web apps",
+  "exports": { "./next": "./next.mjs", "./postcss": "./postcss.mjs", "./tsconfig.web.json": "./tsconfig.web.json" }
+}

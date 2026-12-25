@@ -1,0 +1,46 @@
+{
+  "name": "@aquaflow/ui",
+  "version": "1.0.0",
+  "private": true,
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./screens": "./src/screens/index.ts",
+    "./server": "./src/server.ts",
+    "./theme.css": "./src/theme.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src"
+  },
+  "peerDependencies": {
+    "next": ">=16",
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "dependencies": {
+    "@aquaflow/api-client": "workspace:*",
+    "@aquaflow/auth": "workspace:*",
+    "@aquaflow/cache": "workspace:*",
+    "@aquaflow/shared": "workspace:*",
+    "@aquaflow/types": "workspace:*",
+    "@aquaflow/validation": "workspace:*",
+    "@fontsource-variable/anek-latin": "^5.3.1",
+    "primeicons": "^7.0.0",
+    "primereact": "10.9.9",
+    "socket.io-client": "^4.8.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "next": "^16.5.3",
+    "react": "^19.2.9",
+    "react-dom": "^19.2.9",
+    "typescript": "5.9.3",
+    "@aquaflow/config": "workspace:*"
+  }
+}

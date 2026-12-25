@@ -1,0 +1,12 @@
+import type { Page } from '@aquaflow/types';
+export { themeScript } from './theme';
+
+/** Reads for server components: public data only, cached by Next and revalidated in the background. */
+const origin = (): string => (process.env.API_ORIGIN ?? 'http://localhost:4000').replace(/\/$/, '');
+export async function publicGet<T>(path: string, revalidate = 60): Promise<T | null> {
+  try {
+    const res = await fetch(`${origin()}/api/v1${path}`, { next: { revalidate }, signal: AbortSignal.timeout(8_000) } as RequestInit);
+    return res.ok ? ((await res.json()) as T) : null;
+  } catch { return null; }
+}
+export const publicList = async <T>(path: string, revalidate = 60): Promise<Page<T>> => (await publicGet<Page<T>>(path, revalidate)) ?? { data: [], meta: { page: 1, pageSize: 0, total: 0, totalPages: 1 } };

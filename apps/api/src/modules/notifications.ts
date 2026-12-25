@@ -34,7 +34,7 @@ export const TEMPLATES: Record<string, { subject: string; body: string; channels
   'service.quoted': { subject: 'Quotation {{number}} needs your approval', body: 'Your technician quoted {{total}}. Review and approve it to continue.', channels: ['IN_APP', 'SMS', 'WHATSAPP'] },
   'amc.reminder': { subject: 'Maintenance visit due on {{date}}', body: 'A visit under contract {{number}} is due on {{date}}.', channels: ['IN_APP', 'SMS', 'WHATSAPP'] },
   'amc.expiring': { subject: 'Your maintenance contract ends on {{date}}', body: 'Renew contract {{number}} before {{date}} to stay covered.', channels: ['IN_APP', 'EMAIL', 'SMS'] },
-  'subscription.failed': { subject: 'We could not schedule your delivery', body: 'Delivery for {{date}} under {{number}} was not created: {{remarks}}', channels: ['IN_APP', 'SMS'] },
+  'subscription.failed': { subject: 'We could not schedule your delivery', body: 'Delivery for {{date}} under {{number}} was not created: {{reason}}', channels: ['IN_APP', 'SMS'] },
   'subscription.changed': { subject: 'Subscription {{number}}: {{status}}', body: 'Your subscription {{number}} is now {{status}}.', channels: ['IN_APP'] },
   'distribution.status': { subject: 'Bulk order {{number}}: {{status}}', body: 'Bulk order {{number}} is now {{status}}. {{remarks}}', channels: ['IN_APP', 'EMAIL'] },
   'payout.status': { subject: 'Payout {{number}}: {{status}}', body: 'Payout {{number}} of {{amount}}: {{status}}. {{remarks}}', channels: ['IN_APP', 'EMAIL', 'SMS'] },

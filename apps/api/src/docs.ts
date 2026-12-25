@@ -70,7 +70,7 @@ function shape(s: any): string {
   if (s.anyOf) return [...new Set(s.anyOf.map(shape))].join(' or ');
   if (s.enum) return s.enum.length > 7 ? `one of ${s.enum.length} values` : s.enum.join(' / ');
   if (s.type === 'array') return `${shape(s.items)}[]`;
-  if (s.type === 'object' && s.properties) return `{ ${Object.entries(s.properties).map(([k, v]) => `${k}${s.required?.includes(k) ? '' : '?'}`).join(', ')} }`;
+  if (s.type === 'object' && s.properties) return `{ ${Object.entries(s.properties).map(([k, _v]) => `${k}${s.required?.includes(k) ? '' : '?'}`).join(', ')} }`;
   return s.format ?? s.type ?? 'any';
 }
 function endpoints(doc: OpenAPIObject): string {

@@ -4,10 +4,10 @@ import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
-import type { AuthTokens, SessionInfo } from '@aquaflow/types';
+import type { AuthTokens, Permission, SessionInfo } from '@aquaflow/types';
 import * as v from '@aquaflow/validation';
 import { AuditService } from '../core/audit.service';
-import { PermissionCatalog, userId } from '../core/auth.guard';
+import { ONBOARDING, PermissionCatalog, userId } from '../core/auth.guard';
 import { asSystem, ctx } from '../core/context';
 import { docNo, hashPassword, hmac, randomCode, randomToken, safeEqual, sha256, verifyPassword } from '../core/crypto';
 import { Db, inTx, lock, OtpPurpose, Tx } from '../core/db';
@@ -95,7 +95,7 @@ export class AuthService {
         customer: user.customer ? { id: user.customer.id, type: user.customer.type, permissions: await permissions(customerRoles.map((r) => r.roleId)) } : null,
         tenants: await Promise.all(user.memberships.map(async (m) => {
           const roles = user.userRoles.filter((r) => r.tenantId === m.tenantId);
-          return { id: m.tenantId, name: m.tenant.name, slug: m.tenant.slug, businessType: m.tenant.businessType, status: m.tenant.status, vendorStatus: m.tenant.vendor?.status, roles: roles.map((r) => r.role.code), permissions: await permissions(roles.map((r) => r.roleId)) };
+          return { id: m.tenantId, name: m.tenant.name, slug: m.tenant.slug, businessType: m.tenant.businessType, status: m.tenant.status, vendorStatus: m.tenant.vendor?.status, roles: roles.map((r) => r.role.code), permissions: (await permissions(roles.map((r) => r.roleId))).filter((p) => m.tenant.status === 'ACTIVE' || ONBOARDING.has(p as Permission)) };
         })),
       };
     });
@@ -166,6 +166,9 @@ export class AuthService {
   }
 }
 
+/** Passwords and codes can be guessed, so those routes stay strict. A refresh token is 256 random bits and is read on every page load: a whole office behind one address must not be signed out by the strict limit. */
+const Usual = () => Throttle({ default: { ttl: 60_000, limit: env().RATE_LIMIT_PER_MINUTE } });
+
 @ApiTags('Authentication') @Controller('auth')
 @Throttle({ default: { ttl: 60_000, limit: env().NODE_ENV === 'test' ? 100_000 : 30 } })
 export class AuthController {
@@ -191,17 +194,17 @@ export class AuthController {
   async register(@Input() b: In<typeof v.register>, @Req() req: Request, @Res({ passthrough: true }) res: Response) { return this.deliver(req, res, await this.auth.register(b)); }
   @Post('login') @HttpCode(200) @Route({ summary: 'Sign in with email or phone', public: true, body: v.login, returns: 'Access token; refresh token in cookie or body' })
   async login(@Input() b: In<typeof v.login>, @Req() req: Request, @Res({ passthrough: true }) res: Response) { return this.deliver(req, res, await this.auth.login(b)); }
-  @Post('refresh') @HttpCode(200) @Route({ summary: 'Rotate the refresh token', public: true, body: v.refresh })
+  @Usual() @Post('refresh') @HttpCode(200) @Route({ summary: 'Rotate the refresh token', public: true, body: v.refresh })
   async refresh(@Input() b: In<typeof v.refresh>, @Req() req: Request, @Res({ passthrough: true }) res: Response) { return this.deliver(req, res, await this.auth.refresh(this.presented(req, b.refreshToken))); }
-  @Post('logout') @HttpCode(204) @Route({ summary: 'Sign out on this device', public: true, body: v.refresh })
+  @Usual() @Post('logout') @HttpCode(204) @Route({ summary: 'Sign out on this device', public: true, body: v.refresh })
   async logout(@Input() b: In<typeof v.refresh>, @Req() req: Request, @Res({ passthrough: true }) res: Response) { await this.auth.logout(this.presented(req, b.refreshToken)); res.clearCookie(this.cookie(req), { path: '/api/v1/auth', domain: env().COOKIE_DOMAIN }); }
-  @Get('me') @Route({ summary: 'Current user with platform, customer and business access' }) me() { return this.auth.session(); }
+  @Usual() @Get('me') @Route({ summary: 'Current user with platform, customer and business access' }) me() { return this.auth.session(); }
   @Post('otp/request') @HttpCode(200) @Route({ summary: 'Send a verification code', body: v.otpRequest, idempotent: false }) otp(@Input() b: In<typeof v.otpRequest>) { return this.auth.requestVerification(b); }
   @Post('otp/verify') @HttpCode(200) @Route({ summary: 'Verify an email or phone', body: v.otpVerify, idempotent: false }) verify(@Input() b: In<typeof v.otpVerify>) { return this.auth.verify(b); }
   @Post('password/forgot') @HttpCode(200) @Route({ summary: 'Send a password reset code', public: true, body: v.passwordForgot }) forgot(@Input() b: In<typeof v.passwordForgot>) { return this.auth.forgot(b.identifier); }
   @Post('password/reset') @HttpCode(200) @Route({ summary: 'Reset the password with a code', public: true, body: v.passwordReset }) reset(@Input() b: In<typeof v.passwordReset>) { return this.auth.reset(b); }
   @Post('password/change') @HttpCode(200) @Route({ summary: 'Change my password', body: v.passwordChange, idempotent: false }) change(@Input() b: In<typeof v.passwordChange>) { return this.auth.changePassword(b); }
-  @Get('sessions') @Route({ summary: 'List my signed-in devices', returns: 'UserSession' })
+  @Usual() @Get('sessions') @Route({ summary: 'List my signed-in devices', returns: 'UserSession' })
   sessions() { return this.db.userSession.findMany({ where: { userId: userId(), revokedAt: null, replacedAt: null, expiresAt: { gt: new Date() } }, select: { id: true, familyId: true, userAgent: true, ip: true, createdAt: true, expiresAt: true }, orderBy: { createdAt: 'desc' }, take: 50 }); }
   @Delete('sessions/:id') @Route({ summary: 'Sign out another device (family id)', status: 204 })
   async revoke(@Param('id', ParseUUIDPipe) id: string) { await this.db.userSession.updateMany({ where: { familyId: id, userId: userId() }, data: { revokedAt: new Date() } }); }

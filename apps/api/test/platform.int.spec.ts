@@ -38,7 +38,7 @@ describe('Every read endpoint', () => {
         const body: any = await visit(name, path);
         const rows = Array.isArray(body) ? body : body?.data;
         if (rows?.[0]?.id) ids.set(path, rows[0].id);
-        if (paged && body) { await visit(name, `${path}?q=zz9&sort=-createdAt&from=2026-01-01&to=2027-12-31&status=ACTIVE`); }
+        if (paged && body) { await visit(name, `${path}?q=zz9&sort=-createdAt&from=2026-01-01&to=2027-12-31&filter_status=ACTIVE`); }
       }
       for (const { path } of paths.filter((p) => /^[^{]+\/\{id\}(\/[\w.-]+)?$/.test(p.path))) { const id = ids.get(path.split('/{id}')[0]); if (id) await visit(name, path.replace('{id}', id)); }
     }

@@ -3,6 +3,8 @@ import type { ApiErrorBody, ApiScope, AuthTokens, Page, SessionInfo } from '@aqu
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly details?: unknown, readonly requestId?: string) { super(message); this.name = 'ApiError'; }
   get offline(): boolean { return this.status === 0; }
+  /** Worth trying again later: no network, too many requests, or a failing server. */
+  get temporary(): boolean { return this.status === 0 || this.status === 429 || this.status >= 500; }
 }
 /** Refresh tokens live in an HttpOnly cookie on the web and in secure storage on mobile; access tokens stay in memory. */
 export interface TokenStore { getRefreshToken(): Promise<string | null>; setRefreshToken(token: string | null): Promise<void> }
@@ -89,8 +91,9 @@ export class AquaClient {
       if (this.options.tokenStore && !refreshToken) return false;
       const response = await this.send('POST', '/auth/refresh', { body: { refreshToken: refreshToken ?? undefined }, anonymous: true });
       if (response.ok) { this.accept((await response.json()) as AuthTokens); return true; }
-      if (response.status === 401) { const had = this.accessToken !== null; await this.reset(); if (had) this.options.onSessionExpired?.(); }
-      return false;
+      if (response.status === 401) { const had = this.accessToken !== null; await this.reset(); if (had) this.options.onSessionExpired?.(); return false; }
+      // A busy or failing server says nothing about the session. Only a 401 may end it.
+      throw new ApiError(response.status, 'SESSION_UNAVAILABLE', 'The server could not confirm your session. Try again in a moment.');
     })().finally(() => { this.refreshing = null; }));
   }
   private async send(method: string, path: string, options: RequestOptions, idempotencyKey?: string): Promise<Response> {

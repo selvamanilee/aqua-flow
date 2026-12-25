@@ -33,4 +33,11 @@ describe('AquaClient', () => {
     const client = new AquaClient({ baseUrl: 'http://api', scope: 'customer', tokenStore: store, onSessionExpired: expired, fetch: (async () => json(401, { code: 'UNAUTHENTICATED', message: 'no' })) as any });
     expect(await client.restore()).toBeNull(); expect(store.peek()).toBeNull(); expect(expired).not.toHaveBeenCalled();
   });
+  it('keeps the session when the server is only busy or failing', async () => {
+    for (const status of [429, 503]) {
+      const store = memory('good'); const expired = jest.fn();
+      const client = new AquaClient({ baseUrl: 'http://api', scope: 'customer', tokenStore: store, onSessionExpired: expired, fetch: (async () => json(status, { code: 'X', message: 'busy' })) as any });
+      await expect(client.restore()).rejects.toMatchObject({ status, temporary: true }); expect(store.peek()).toBe('good'); expect(expired).not.toHaveBeenCalled();
+    }
+  });
 });

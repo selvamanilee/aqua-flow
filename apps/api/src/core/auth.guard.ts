@@ -10,7 +10,7 @@ import { badRequest, DomainError, forbidden, unauthenticated } from './errors';
 import { META } from './http';
 
 /** A business that is not active yet can finish onboarding and prepare its catalogue, nothing else. */
-const ONBOARDING: ReadonlySet<Permission> = new Set<Permission>(['vendors.register', 'compliance.read', 'compliance.submit', 'tenants.read', 'tenants.manage', 'users.read', 'users.manage', 'roles.read', 'catalog.read', 'catalog.manage', 'support.create', 'inventory.read', 'settlements.read', 'finance.read', 'reports.read', 'audit.read']);
+export const ONBOARDING: ReadonlySet<Permission> = new Set<Permission>(['vendors.register', 'compliance.read', 'compliance.submit', 'tenants.read', 'tenants.manage', 'users.read', 'users.manage', 'roles.read', 'catalog.read', 'catalog.manage', 'support.create', 'inventory.read', 'settlements.read', 'finance.read', 'reports.read', 'audit.read']);
 
 @Injectable()
 export class PermissionCatalog {

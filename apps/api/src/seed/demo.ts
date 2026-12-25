@@ -174,12 +174,12 @@ export async function seedDemo(app: INestApplicationContext, base: string, passw
   });
 
   await step('support, settlements and payouts', async () => {
-    const orders = (await priya.actor.get('orders?status=COMPLETED')).data;
+    const orders = (await priya.actor.get('orders?filter_status=COMPLETED')).data;
     await priya.actor.post('support/tickets', { subject: 'Change my delivery time', category: 'ORDER', message: 'Can the rider come after 10 in the morning?', orderId: orders[0]?.id });
     const o = await priya.actor.get(`orders/${orders[orders.length - 1].id}`);
     await priya.actor.post('support/disputes', { vendorOrderId: o.vendorOrders[0].id, reason: 'QUALITY', description: 'One jar had a loose cap.', claimedAmount: '50' });
     for (const beneficiaryType of ['VENDOR', 'SELLER', 'TECHNICIAN', 'DELIVERY_PARTNER']) await admin.post('settlement-runs', { beneficiaryType });
-    const waiting = (await staff.finance.get('payout-approvals?status=PENDING_APPROVAL')).data;
+    const waiting = (await staff.finance.get('payout-approvals?filter_status=PENDING_APPROVAL')).data;
     for (const p of waiting.slice(0, 2)) await staff.finance.post(`payout-approvals/${p.id}/decision`, { decision: 'APPROVED' });
     if (waiting[0]) await staff.finance.post(`payout-approvals/${waiting[0].id}/execute`);
     await staff.finance.post('refunds', { paymentId: o.payments[0].id, amount: '20', reason: 'Goodwill for a late delivery', vendorOrderId: o.vendorOrders[0].id }, idempotent());
