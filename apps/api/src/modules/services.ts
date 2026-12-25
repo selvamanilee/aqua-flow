@@ -101,7 +101,8 @@ export class ServiceJobService {
         if (['WORK_IN_PROGRESS', 'COMPLETED'].includes(x.serviceTicket!.status)) throw conflict('TOO_LATE', 'Work has already started on this booking');
         await tx.serviceAssignment.updateMany({ where: { ticketId: x.serviceTicket!.id, status: { in: OPEN_ASSIGNMENT } }, data: { status: 'CANCELLED' } });
         if (['OPEN', 'ASSIGNED', 'ON_SITE', 'DIAGNOSED'].includes(x.serviceTicket!.status)) await this.setTicket(tx, x.serviceTicket!, 'CANCELLED');
-        if (x.amcScheduleId) await tx.amcSchedule.update({ where: { id: x.amcScheduleId }, data: { status: 'SCHEDULED' } });
+        // The contract visit stays available and is offered again a week later.
+        if (x.amcScheduleId) await tx.amcSchedule.update({ where: { id: x.amcScheduleId }, data: { status: 'SCHEDULED', remindedAt: null, dueDate: day(addDays(todayIn(), 7)) } });
         return this.setBooking(tx, x, 'CANCELLED', { cancelReason: reason, amcScheduleId: null }, reason);
       });
     });

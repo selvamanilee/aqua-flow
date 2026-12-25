@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SERVICE_TYPES, TIME_SLOTS } from '@aquaflow/types';
 import { bankAccount } from './identity';
-import { count, isoDay, latitude, listQuery, longitude, money, optionalText, phone, positiveMoney, postalCode, quantity, rate, text, uuid } from './common';
+import { count, dateRange, isoDay, latitude, listQuery, longitude, money, optionalText, phone, positiveMoney, postalCode, quantity, rate, text, uuid } from './common';
 
 const slot = z.enum(TIME_SLOTS);
 const decimal = z.coerce.number().min(0).max(1_000_000);
@@ -61,6 +61,7 @@ export const jarLoss = jarMovement.extend({ type: z.enum(['DAMAGE', 'LOST']), ch
 export const jarRefund = z.object({ customerId: uuid, amount: positiveMoney });
 
 // Distribution and procurement ----------------------------------------------------------------------
+export const sideQuery = listQuery.extend({ side: z.enum(['buy', 'supply']).optional() });
 export const relationship = z.object({ supplierTenantId: uuid });
 export const relationshipTerms = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'TERMINATED']), creditLimit: money, paymentTermsDays: count.max(180), discountPct: rate });
 export const distributionOrder = z.object({ relationshipId: uuid, toWarehouseId: uuid, requestedDate: isoDay.optional(), remarks: optionalText(500), items: z.array(z.object({ variantId: uuid, quantity })).min(1, 'Add at least one item').max(100) });
@@ -101,5 +102,6 @@ export const dispute = z.object({ vendorOrderId: uuid, reason: z.enum(['NOT_RECE
 export const disputeEvidence = z.object({ note: text(1000), fileId: uuid.optional() });
 export const disputeResolution = z.object({ outcome: z.enum(['REFUND', 'NO_ACTION']), refundAmount: positiveMoney.optional(), resolution: text(2000) }).refine((v) => v.outcome === 'NO_ACTION' || v.refundAmount, { path: ['refundAmount'], message: 'Enter the refund amount' });
 export const notificationTemplate = z.object({ code: text(80), channel: z.enum(['IN_APP', 'EMAIL', 'SMS', 'WHATSAPP']), subject: text(200), body: text(4000), active: z.boolean().default(true) });
+export const reportQuery = dateRange.extend({ group: z.enum(['day', 'month', 'product', 'vendor']).default('day'), format: z.enum(['json', 'csv']).default('json') });
 export const featureFlag = z.object({ key: z.string().regex(/^[a-z0-9_.-]{3,60}$/), enabled: z.boolean(), description: optionalText(300) });
 export const integrationConfig = z.object({ kind: z.enum(['PAYMENT', 'PAYOUT', 'EMAIL', 'SMS', 'WHATSAPP', 'STORAGE', 'MAPS']), provider: text(60), settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).default({}), secretRef: optionalText(200), active: z.boolean().default(false) });

@@ -369,7 +369,7 @@ export class OrderService {
   }
   /** Money returned after delivery comes out of the vendor's balance, with the commission on it given back. */
   private async onRefunded(tx: Tx, r: Refund): Promise<void> {
-    const vo = await tx.vendorOrder.findUnique({ where: { id: r.vendorOrderId! } });
+    const vo = r.vendorOrderId ? await tx.vendorOrder.findUnique({ where: { id: r.vendorOrderId } }) : null;
     if (vo?.status === 'DELIVERED') await this.chargeBack(tx, vo, r.amount.toFixed(2), r.reason, 'Refund', r.id, true);
   }
   async chargeBack(tx: Tx, vo: VendorOrder, amount: string, reason: string, referenceType: string, referenceId: string, refunded: boolean): Promise<void> {

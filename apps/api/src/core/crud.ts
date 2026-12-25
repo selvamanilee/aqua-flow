@@ -1,6 +1,6 @@
 import { Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Type } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { Permission } from '@aquaflow/types';
 import type { ListQuery } from '@aquaflow/validation';
 import { AuditService } from './audit.service';
@@ -21,9 +21,18 @@ export interface CrudOptions<S extends z.ZodObject> {
 }
 const delegateOf = (client: any, model: string) => client[model[0].toLowerCase() + model.slice(1)];
 
+/** Cross-field rules must hold for the record as it will be stored, not only for the fields that were sent. */
+function checkMerged(schema: z.ZodObject, before: any, input: any): void {
+  const plain = (value: any) => (value instanceof Date ? (value.getTime() % 86_400_000 ? value.toISOString() : value.toISOString().slice(0, 10)) : Prisma.Decimal.isDecimal(value) ? value.toString() : value);
+  const merged = Object.fromEntries(Object.keys(schema.shape).map((k) => [k, k in input ? input[k] : plain(before[k])]).filter(([, value]) => value !== null && value !== undefined));
+  const issues = schema.safeParse(merged).error?.issues.filter((i) => i.code === 'custom');
+  if (issues?.length) throw new z.ZodError(issues);
+}
+
 /** Tenant-scoped maintenance of supporting records. Anything with a workflow has its own service instead. */
 export function crudController<S extends z.ZodObject>(o: CrudOptions<S>): Type<unknown> {
-  const update = o.schema.partial();
+  // Zod refuses partial() on a schema with cross-field rules; those are checked on the merged record below.
+  const update = z.object(o.schema.shape).partial();
   const scoped = o.tenant !== false;
 
   @ApiTags(o.tag)
@@ -31,10 +40,10 @@ export function crudController<S extends z.ZodObject>(o: CrudOptions<S>): Type<u
   class GeneratedController {
     constructor(private readonly db: Db, private readonly audit: AuditService, private readonly cache: CacheService) {}
 
-    @Get() @Route({ summary: `List ${o.label}s`, can: [...o.read, ...o.write], paged: true, returns: o.model })
+    @Get() @Route({ summary: `List ${o.label}s`, can: [...new Set([...o.read, ...o.write])], paged: true, returns: o.model })
     list(@Filter() q: ListQuery) { return paginate(delegateOf(this.db, o.model), q, o.list); }
 
-    @Get(':id') @IdParam() @Route({ summary: `Get one ${o.label}`, can: [...o.read, ...o.write], returns: o.model })
+    @Get(':id') @IdParam() @Route({ summary: `Get one ${o.label}`, can: [...new Set([...o.read, ...o.write])], returns: o.model })
     async get(@Param('id', ParseUUIDPipe) id: string) { return found(await delegateOf(this.db, o.model).findUnique({ where: { id }, ...(o.list.include && { include: o.list.include }) }), o.label); }
 
     @Post() @Route({ summary: `Create a ${o.label}`, can: o.write, body: o.schema, returns: o.model })
@@ -50,6 +59,7 @@ export function crudController<S extends z.ZodObject>(o: CrudOptions<S>): Type<u
     async update(@Param('id', ParseUUIDPipe) id: string, @Input() input: any) {
       return inTx(this.db, async (tx) => {
         const before = found(await delegateOf(tx, o.model).findUnique({ where: { id } }), o.label);
+        checkMerged(o.schema, before, input);
         const row = await delegateOf(tx, o.model).update({ where: { id }, data: o.prepare ? await o.prepare(tx, input, id) : input });
         await this.after(tx, 'update', id, before, row);
         return row;

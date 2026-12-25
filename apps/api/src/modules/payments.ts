@@ -100,14 +100,14 @@ export class PaymentService {
   readonly gateway: PaymentGateway = env().PAYMENT_PROVIDER === 'razorpay' ? new RazorpayGateway() : new SandboxGateway();
   private readonly log = new Logger('Payments');
   private readonly onCapture = new Map<PaymentPurpose, CaptureHandler>();
-  private readonly refundListeners: ((tx: Tx, refund: Refund) => Promise<void>)[] = [];
+  private readonly refundListeners: ((tx: Tx, refund: Refund, payment: Payment) => Promise<void>)[] = [];
   private payoutHook: ((ref: string) => Promise<void>) | null = null;
   constructor(private readonly db: Db, private readonly wallet: WalletService, private readonly audit: AuditService, private readonly notify: NotificationService, private readonly jobs: JobService) {
     jobs.register('refund.process', (p) => this.processRefund(p.refundId));
     this.captured('WALLET_TOPUP', async (tx, p) => { await this.wallet.move(tx, p.customerId!, 'CREDIT', p.amount, 'Payment', p.id, 'Wallet top-up'); });
   }
   captured(purpose: PaymentPurpose, handler: CaptureHandler): void { this.onCapture.set(purpose, handler); }
-  onRefunded(fn: (tx: Tx, refund: Refund) => Promise<void>): void { this.refundListeners.push(fn); }
+  onRefunded(fn: (tx: Tx, refund: Refund, payment: Payment) => Promise<void>): void { this.refundListeners.push(fn); }
   onPayoutEvent(fn: (ref: string) => Promise<void>): void { this.payoutHook = fn; }
 
   async create(tx: Tx, p: NewPayment): Promise<Payment> {
@@ -253,7 +253,7 @@ export class PaymentService {
       await tx.refund.update({ where: { id }, data: { status: 'SUCCEEDED', completedAt: new Date() } });
       await tx.payment.update({ where: { id: p.id }, data: { refundedAmount: fromMinor(refunded), status: refunded >= toMinor(p.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED' } });
       await tx.paymentTransaction.create({ data: { paymentId: p.id, type: 'REFUND', status: 'SUCCEEDED', amount: r.amount, providerRef: providerRef ?? undefined } });
-      if (r.vendorOrderId) for (const fn of this.refundListeners) await fn(tx, r);
+      for (const fn of this.refundListeners) await fn(tx, r, p);
       await this.notify.notify(tx, [r.customer?.userId], 'refund.completed', { number: r.refundNo, amount: r.amount.toFixed(2) }, { link: '/orders' });
       await this.audit.record(tx, 'Refund.succeeded', 'Refund', id, { after: { amount: r.amount, toWallet: r.toWallet } });
     });

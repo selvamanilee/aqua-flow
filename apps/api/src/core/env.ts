@@ -50,6 +50,9 @@ const schema = z.object({
   WORKER_CONCURRENCY: z.coerce.number().default(4),
   WORKER_POLL_MS: z.coerce.number().default(5000),
   RUN_WORKER_IN_API: flag,
+  WORKER_HEALTH_PORT: z.coerce.number().default(4001),
+  METRICS_TOKEN: z.string().min(16).optional(),
+  EXPOSE_API_DOCS: flag,
   AUDIT_RETENTION_DAYS: z.coerce.number().default(2555),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
 });
