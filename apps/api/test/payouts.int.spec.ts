@@ -50,7 +50,9 @@ describe('Workflow 6: small seller payout', () => {
     expect((await finance.get(`payout-approvals/${payout.id}`)).status).toBe('SUCCEEDED');
     expect((await seller.owner.get('seller-settlements/balance')).balance).toBe('0.00');
     const rec = await finance.post('payout-reconciliation/runs', {});
-    expect(rec).toMatchObject({ MATCHED: 1, MISMATCHED: 0, NOT_FOUND: 0 });
+    expect(rec).toMatchObject({ MISMATCHED: 0, NOT_FOUND: 0 }); // other suites may have paid somebody in the same database
+    const compared = (await finance.get(`payout-reconciliation?q=${payout.payoutNo}`)).data;
+    expect(compared).toHaveLength(1); expect(compared[0]).toMatchObject({ payoutId: payout.id, status: 'MATCHED' });
     const statement = (await seller.owner.get('seller-settlements')).data[0];
     expect((await seller.owner.get(`seller-settlements/${statement.id}`)).status).toBe('PAID');
   });

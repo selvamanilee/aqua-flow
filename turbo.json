@@ -5,16 +5,16 @@
   "tasks": {
     "db:generate": { "cache": false },
     "build": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "db:generate"],
       "inputs": ["$TURBO_DEFAULT$", "!**/*.md"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
       "env": ["NEXT_PUBLIC_*", "EXPO_PUBLIC_*", "API_ORIGIN"]
     },
     "build:web": { "dependsOn": ["^build"], "outputs": ["dist-web/**"], "env": ["EXPO_PUBLIC_*"] },
-    "typecheck": { "dependsOn": ["^build"], "outputs": [] },
+    "typecheck": { "dependsOn": ["^build", "db:generate"], "outputs": [] },
     "lint": { "dependsOn": ["^build"], "outputs": [] },
-    "test": { "dependsOn": ["^build"], "outputs": [] },
-    "test:unit": { "dependsOn": ["^build"], "outputs": [] },
+    "test": { "dependsOn": ["^build", "db:generate"], "outputs": [] },
+    "test:unit": { "dependsOn": ["^build", "db:generate"], "outputs": [] },
     "dev": { "cache": false, "persistent": true, "dependsOn": ["^build"] }
   }
 }
