@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Client } from 'pg';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../src/bootstrap';
@@ -19,7 +22,13 @@ export async function start(): Promise<Harness> {
   const system = <T>(fn: () => Promise<T>): Promise<T> => runWith({ mode: 'system' }, async () => fn());
   await system(async () => { await seedReference(db); await seedAdmin(db, 'admin@test.local', PASSWORD); });
   const admin = (await new Actor(base, 'admin').login('admin@test.local', PASSWORD)).as('platform');
-  return { app, db, base, admin, worker, system, world: new World(base, admin, PASSWORD), drain: () => worker.drain(), close: () => app.close() };
+  return { app, db, base, admin, worker, system, world: new World(base, admin, PASSWORD), drain: () => worker.drain(), close: async () => { try { await booksAddUp(); } finally { await app.close(); } } };
+}
+/** The check that proves a restored backup also proves the tests: balances, statements, stock and jars must equal the entries behind them. */
+async function booksAddUp(): Promise<void> {
+  const sql = readFileSync(join(__dirname, '../../../infrastructure/postgres/verify.sql'), 'utf8').replace(/^\\.*$/gm, '');
+  const client = new Client({ connectionString: process.env.DATABASE_URL }); await client.connect();
+  try { await client.query(sql); } finally { await client.end(); }
 }
 let n = 0; const run = String(Date.now() % 1e6).padStart(6, '0');
 /** Unique contact data, so test files can share one database. */

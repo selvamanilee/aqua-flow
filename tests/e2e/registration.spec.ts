@@ -34,6 +34,10 @@ test('a new seller registers, is asked for a change, is approved, publishes a pr
       await d.getByLabel('Name', { exact: true }).fill(`Lakshmi can ${stamp}`); await choose(seller, d, 'Category', 'jar'); await d.getByLabel('Kind of product').selectOption({ index: 1 });
       await d.getByLabel('Size or pack').fill('20 litre'); await d.getByLabel('SKU').fill(`LKS-${stamp}`); await d.getByLabel('MRP').fill('60'); await d.getByLabel(/^(Price|Unit price)/).last().fill('55');
     });
+    // A large photo is made smaller in the browser before it is uploaded.
+    const large = Buffer.from(await seller.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1800; const g = c.getContext('2d')!; g.fillStyle = '#0a6'; g.fillRect(200, 200, 1500, 900); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+    await act(seller, 'Add a photo', 'Add photo', async (d) => { await d.locator('input[type=file]').setInputFiles({ name: 'can.png', mimeType: 'image/png', buffer: large }); await expect(d.getByText('can.webp')).toBeVisible(); await d.getByLabel('What the photo shows').fill('A 20 litre can'); });
+    await expect.poll(() => seller.getByAltText('A 20 litre can').evaluate((i: HTMLImageElement) => `${i.naturalWidth}x${i.naturalHeight}`)).toBe('1600x1200');
     await act(seller, 'Send for review'); const shelf = await (await browser.newContext()).newPage(); await signIn(shelf, 'admin', 'operations', '/catalogue/moderation'); await shelf.getByRole('link', { name: `Lakshmi can ${stamp}` }).click(); await act(shelf, 'Approve'); await expect(shelf.getByRole('heading', { level: 1 })).toContainText('Active');
     await seller.goto(`${APP.vendor}/registration`); await seller.getByRole('button', { name: 'Start selling' }).click(); await expect(seller.getByText('Your business is live', { exact: true }).first()).toBeVisible();
     await expect(async () => { await office.goto(`${APP.customer}/shop?q=${encodeURIComponent(`Lakshmi can ${stamp}`)}`); await expect(office.getByRole('link', { name: `Lakshmi can ${stamp}` }).first()).toBeVisible({ timeout: 2000 }); }).toPass({ timeout: 40_000 });

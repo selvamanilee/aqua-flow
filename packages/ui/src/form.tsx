@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { Button, Notice } from './bits';
 import { useAction, useApi, useDraft } from './data';
 import { cx, get, label as toLabel, setPath } from './format';
+import { smallImage } from './image';
 
 export interface Option { value: string; label: string; hint?: string }
 /** Points a field at records of the API: a plain list for short sets, a search box for long ones. */
@@ -94,7 +95,7 @@ function EntitySearch({ id, invalid, entity, value, values, onChange, placeholde
 }
 export function FileField({ id, value, purpose, accept = 'image/jpeg,image/png,image/webp,application/pdf', onChange }: { id: string; value?: string; purpose: string; accept?: string; onChange: (id: string) => void }) {
   const { client } = useSession(); const [name, setName] = useState('');
-  const up = useAction(async (file: File) => { if (file.size > 10 * 1024 * 1024) throw new Error('The file is larger than 10 MB. Choose a smaller one.'); const r = await client.upload(file, purpose, file.name); setName(file.name); onChange(r.id); });
+  const up = useAction(async (chosen: File) => { const file = ['PRODUCT_IMAGE', 'LOGO'].includes(purpose) ? await smallImage(chosen) : chosen; if (file.size > 10 * 1024 * 1024) throw new Error('The file is larger than 10 MB. Choose a smaller one.'); const r = await client.upload(file, purpose, file.name); setName(file.name); onChange(r.id); });
   return <div className="grid gap-1.5"><div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-line-strong p-3"><input id={id} type="file" accept={accept} className="max-w-full text-[.9375rem] file:mr-3 file:rounded-md file:border file:border-solid file:border-line-strong file:bg-panel file:px-3 file:py-1.5 file:font-medium file:text-ink" onChange={(e) => { const f = e.target.files?.[0]; if (f) void up.run(f); }} />{up.busy ? <span role="status" className="text-ink-2"><i className="pi pi-spinner mr-1.5 animate-spin" aria-hidden />Uploading</span> : value ? <span className="text-good"><i className="pi pi-check mr-1.5" aria-hidden />{name || 'File attached'}</span> : <span className="text-sm text-ink-2">PDF, JPG, PNG or WebP, up to 10 MB</span>}</div>{up.error && <p className="error text-bad">{up.error.message}</p>}</div>;
 }
 
