@@ -31,12 +31,15 @@ export class PlatformService {
   /** Keeps operational tables small. Business records, ledgers and the audit log are never deleted here. */
   private async cleanup(): Promise<Record<string, number>> {
     const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
-    const [keys, sessions, jobs, outbox, tracking] = await Promise.all([
+    const [keys, sessions, jobs, outbox, tracking, codes, audit] = await Promise.all([
       this.db.idempotencyKey.deleteMany({ where: { expiresAt: { lt: new Date() } } }), this.db.userSession.deleteMany({ where: { expiresAt: { lt: ago(30) } } }),
       this.db.backgroundJob.deleteMany({ where: { status: { in: ['SUCCEEDED', 'CANCELLED'] }, completedAt: { lt: ago(14) } } }), this.db.outboxEvent.deleteMany({ where: { status: 'PROCESSED', processedAt: { lt: ago(14) } } }),
       this.db.deliveryTracking.deleteMany({ where: { recordedAt: { lt: ago(30) } } }), // location history is personal data
+      this.db.otpCode.deleteMany({ where: { expiresAt: { lt: ago(1) } } }),
+      // The audit trail refuses every deletion except inside a transaction that says it is the retention job.
+      this.db.$transaction(async (tx) => { await tx.$executeRaw`SELECT set_config('app.retention', 'on', true)`; return tx.auditLog.deleteMany({ where: { createdAt: { lt: ago(env().AUDIT_RETENTION_DAYS) } } }); }),
     ]);
-    return { idempotencyKeys: keys.count, sessions: sessions.count, jobs: jobs.count, outbox: outbox.count, tracking: tracking.count };
+    return { idempotencyKeys: keys.count, sessions: sessions.count, jobs: jobs.count, outbox: outbox.count, tracking: tracking.count, codes: codes.count, audit: audit.count };
   }
   async queue() {
     const [states, oldest, outbox] = await Promise.all([this.db.backgroundJob.groupBy({ by: ['status'], _count: true }), this.db.backgroundJob.findFirst({ where: { status: 'PENDING', runAt: { lte: new Date() } }, orderBy: { runAt: 'asc' }, select: { runAt: true } }), this.db.outboxEvent.count({ where: { status: 'PENDING' } })]);

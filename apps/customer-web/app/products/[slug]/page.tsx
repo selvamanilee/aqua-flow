@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Shelf, Stars } from '../../parts';
 import { priceOf, Product, stockOf } from '../../product';
+import { Remember } from '../../recent';
 import { Wide } from '../../shell';
 import { Buy } from './buy';
 
@@ -20,7 +21,7 @@ export default async function ProductPage({ params }: Props) {
   const json = { '@context': 'https://schema.org', '@type': 'Product', name: p.name, description: p.description, brand: p.brand ?? undefined, offers: p.productVariants.map((x) => ({ '@type': 'Offer', sku: x.sku, price: priceOf(x), priceCurrency: 'INR', availability: `https://schema.org/${stockOf(x) > 0 ? 'InStock' : 'OutOfStock'}`, seller: { '@type': 'Organization', name: p.vendor.displayName } })), ...(p.ratingCount && { aggregateRating: { '@type': 'AggregateRating', ratingValue: (p.ratingSum / p.ratingCount).toFixed(1), reviewCount: p.ratingCount } }) };
   return <Wide className="py-6"><script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(json).replace(/</g, '\\u003c') }} />
     <nav aria-label="Where you are" className="mb-5 text-[.9688rem] text-ink-2"><Link className="link" href="/shop">Shop</Link><span className="mx-2" aria-hidden>/</span><Link className="link" href={`/shop?category=${p.category.slug}`}>{p.category.name}</Link></nav>
-    <Buy product={p} />
+    <Remember slug={p.slug} /><Buy product={p} />
     <div className="mt-14 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
       <div className="grid content-start gap-10">{p.description && <section><h2 className="mb-2 text-[1.375rem]">About this product</h2><p className="max-w-[68ch] whitespace-pre-line">{p.description}</p></section>}
         <section aria-labelledby="reviews"><h2 id="reviews" className="mb-1 text-[1.375rem]">What buyers say</h2><Stars sum={p.ratingSum} count={p.ratingCount} long />{reviews.data.length > 0 && <ul className="mt-4 divide-y divide-line border-y border-line">{reviews.data.map((r) => <li key={r.id} className="py-4"><p className="flex flex-wrap items-baseline gap-x-3"><Stars sum={r.rating} count={1} />{r.title && <span className="font-semibold">{r.title}</span>}</p>{r.body && <p className="mt-1 max-w-[68ch]">{r.body}</p>}<p className="mt-1 text-[.9375rem] text-ink-2">{r.customer.name}, {date(r.createdAt)}</p></li>)}</ul>}</section></div>

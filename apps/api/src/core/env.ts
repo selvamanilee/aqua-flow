@@ -59,7 +59,7 @@ const schema = z.object({
   WORKER_HEALTH_PORT: z.coerce.number().default(4001),
   METRICS_TOKEN: z.string().min(16).optional(),
   EXPOSE_API_DOCS: flag,
-  AUDIT_RETENTION_DAYS: z.coerce.number().default(2555),
+  AUDIT_RETENTION_DAYS: z.coerce.number().int().min(365).default(2555),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error', 'silent']).default('info'),
 });
 export type Env = z.output<typeof schema>;

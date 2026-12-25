@@ -4,7 +4,7 @@ import { Db, Tx } from './db';
 import { env } from './env';
 
 /** Everything that may enter the shared cache. Anything personal, financial or tenant-confidential must never be listed here. */
-export const CACHE_TAGS = ['categories', 'products', 'vendors', 'services', 'reference', 'roles', 'flags'] as const;
+export const CACHE_TAGS = ['categories', 'products', 'vendors', 'services', 'roles', 'flags'] as const;
 export type CacheTag = (typeof CACHE_TAGS)[number];
 
 @Injectable()

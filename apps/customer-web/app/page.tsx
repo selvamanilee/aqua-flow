@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Down, Hero } from './hero';
 import { Shelf } from './parts';
 import { Product } from './product';
+import { Recent } from './recent';
 import { Wide } from './shell';
 
 interface Service { id: string; name: string; slug: string; description: string; serviceType: string; visitCharge: string; vendor: { displayName: string } }
@@ -15,6 +16,7 @@ export default async function Home() {
     <Hero first={jars.data[0] ?? null} />
     <Wide className="grid gap-16 pt-14">
       <section aria-labelledby="popular"><div className="mb-6 flex flex-wrap items-end justify-between gap-3"><h2 id="popular" className="text-[1.75rem]">On the shelf today</h2><LinkButton href="/shop">See all water and parts</LinkButton></div>{all.data.length ? <Shelf products={all.data} /> : <Down />}</section>
+      <Recent />
       <section aria-labelledby="round" className="grid gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><h2 id="round" className="text-[1.75rem]">How a jar goes round</h2>
         <ol className="grid gap-6 sm:grid-cols-3">{[['You pay a deposit once', 'Only for jars you do not have yet. When you swap an empty jar for a full one, you pay for the water alone.'], ['The rider swaps the jars', 'Give the code from your order when the rider hands over full jars and takes the empty ones.'], ['You always see the count', 'Your page shows how many jars you hold from each seller and the deposit that belongs to you.']].map(([t, d], i) => <li key={t} className="border-t-2 border-stone pt-3 dark:border-line-strong"><h3 className="text-lg"><span className="num mr-2 text-ink-2">{i + 1}</span>{t}</h3><p className="mt-1.5 text-ink-2">{d}</p></li>)}</ol></section>
       <section aria-labelledby="days" className="grid items-center gap-6 rounded-[10px] bg-sunk p-6 sm:p-9 md:grid-cols-[minmax(0,1fr)_auto]"><div><h2 id="days" className="text-[1.75rem]">Water on your fixed days</h2><p className="mt-2 max-w-[60ch] text-ink-2">Choose the days and the number of jars. Skip a day or pause while you travel, up to the evening before.</p></div><LinkButton href="/subscriptions/new" tone="primary" size="lg">Set up a subscription</LinkButton></section>

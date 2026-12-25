@@ -104,6 +104,15 @@ describe('Operations', () => {
     await expect(h.system(() => h.db.auditLog.update({ where: { id: row.id }, data: { action: 'x' } }))).rejects.toThrow();
     await expect(h.system(() => h.db.auditLog.delete({ where: { id: row.id } }))).rejects.toThrow();
   });
+  it('lets only the retention job remove audit records, and only old ones', async () => {
+    const [old, recent] = await h.system(async () => [
+      await h.db.auditLog.create({ data: { action: 'Old.record', entityType: 'Test', createdAt: new Date('2010-01-01') } }), await h.db.auditLog.create({ data: { action: 'New.record', entityType: 'Test' } })]);
+    await h.system(() => h.db.backgroundJob.create({ data: { type: 'platform.cleanup', payload: {} } }));
+    await h.drain();
+    expect(await h.system(() => h.db.auditLog.count({ where: { id: old.id } }))).toBe(0);
+    expect(await h.system(() => h.db.auditLog.count({ where: { id: recent.id } }))).toBe(1);
+    await expect(h.system(() => h.db.auditLog.delete({ where: { id: recent.id } }))).rejects.toThrow();
+  });
   it('resolves a dispute with a refund charged to the vendor', async () => {
     const d = (await h.admin.get('support/disputes')).data[0];
     await fails(actors.maker.post(`support/disputes/${d.id}/resolve`, { outcome: 'NO_ACTION', resolution: 'x' }), 403);
