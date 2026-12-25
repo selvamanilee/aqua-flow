@@ -1,0 +1,9 @@
+[Unit]
+Description=Look for a new AquaFlow release
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/aquaflow-update
+TimeoutStartSec=900

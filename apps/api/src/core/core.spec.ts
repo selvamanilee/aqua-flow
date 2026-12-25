@@ -51,11 +51,14 @@ describe('Configuration', () => {
       OBJECT_STORAGE_ACCESS_KEY: 'k',
       OBJECT_STORAGE_SECRET_KEY: 's',
       APP_ENV: 'production',
+      WEB_PROXY_KEY: 'k'.repeat(32),
     };
     expect(() => loadEnv(safe)).not.toThrow();
     expect(() => loadEnv({ ...safe, EXPOSE_DEV_CODES: 'true' })).toThrow('EXPOSE_DEV_CODES');
     expect(() => loadEnv({ ...safe, ALLOW_SANDBOX_PROVIDERS: 'true' })).toThrow('ALLOW_SANDBOX_PROVIDERS');
     expect(() => loadEnv({ ...safe, STORAGE_DRIVER: 'local' })).toThrow('STORAGE_DRIVER');
+    expect(() => loadEnv({ ...safe, WEB_PROXY_KEY: '' })).toThrow('WEB_PROXY_KEY');
+    expect(() => loadEnv({ ...safe, WEB_PROXY_KEY: `${'n'.repeat(32)},short` })).toThrow('32 characters');
   });
 });
 describe('Output', () => {

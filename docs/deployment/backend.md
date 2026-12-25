@@ -51,20 +51,78 @@ On SIGTERM the API stops accepting connections, finishes running requests, close
 
 ## On your own server
 
-For a first installation one virtual machine is enough: Caddy for TLS, API and worker as systemd services through Quadlet. The **database stays managed**.
+For a first installation one virtual machine is enough: Ubuntu 24.04 or Debian 13, 2 CPUs, 4 GB memory, 40 GB disk. Caddy takes care of TLS, systemd runs the API and the worker as containers. The **database stays managed**: a server that fails must not take the data with it.
 
-1. Install Podman 4.6 or newer and Caddy.
-2. Copy `infrastructure/deployment/quadlet/*` to `/etc/containers/systemd/` and replace `OWNER` with the GitHub owner in lower case.
-3. Create `/etc/aquaflow/api.env` with mode `0600`, owner root, with the [variables](environment-variables.md).
-4. Sign in to the registry once if the image is private: `podman login ghcr.io`.
-5. Copy `infrastructure/deployment/Caddyfile` to `/etc/caddy/` with your domain.
-6. Start:
+Two scripts do the work:
+
+| Script | Does |
+| --- | --- |
+| `infrastructure/deployment/setup-server.sh` | Installs Podman and Caddy, creates the settings with random secrets, installs the services. Can be repeated at any time and never changes your settings |
+| `aquaflow-update` (installed by it) | Looks every minute for a new release and brings it into service |
+
+### Install
+
+1. Create a DNS record `api.example.com` that points to the server. Open ports 80, 443 and your SSH port in the firewall, nothing else.
+2. On the server, as a user who may use `sudo`:
 
    ```bash
-   systemctl daemon-reload && systemctl start aquaflow-api aquaflow-worker && systemctl reload caddy
+   git clone https://github.com/OWNER/aqua-flow.git
    ```
 
-7. Turn on updates: `systemctl enable --now podman-auto-update.timer`. For a fast release, change its schedule to every minute, or let the deploy hook run `podman auto-update`. If the new container does not become healthy, Podman goes back to the old image.
+   ```bash
+   sudo aqua-flow/infrastructure/deployment/setup-server.sh --domain api.example.com
+   ```
+
+3. Fill in the values it names. Each one is explained under [Environment variables](environment-variables.md):
+
+   ```bash
+   sudo nano /etc/aquaflow/api.env
+   ```
+
+4. Images in the GitHub registry are private at first. Create a GitHub token that may only read packages, and sign in:
+
+   ```bash
+   sudo podman login ghcr.io --authfile /etc/aquaflow/registry.json
+   ```
+
+5. Run the command of step 2 again. It checks the settings, signs in to the database, and starts the services. Before the first release there is no image; then the services start by themselves within a minute after it.
+6. After the first release, create the first administrator:
+
+   ```bash
+   sudo aqua-flow/infrastructure/deployment/create-admin.sh
+   ```
+
+7. Put `FIELD_ENCRYPTION_KEY` into a password manager, `WEB_PROXY_KEY` into the five [Vercel projects](vercel.md), and `JWT_SECRET`, `JWT_REFRESH_SECRET` and `FIELD_ENCRYPTION_KEY` into the GitHub environment `production-database`.
+
+### How a release arrives
+
+1. The [Release workflow](ci-cd.md) moves the tag `:production` to the new image.
+2. Within a minute, `aquaflow-update` fetches it and checks the settings against the rules of the new release.
+3. It starts the new API **beside** the running one, without visitors, and waits until it is healthy: settings complete, database reachable, migrations applied.
+4. Only then the API and the worker restart with it. Caddy holds requests during this time, so visitors wait for one to three seconds and see no error.
+5. If the check fails, the running release stays in service and the refused one is not tried again. The workflow reports after ten minutes that the release did not arrive, and the server says why:
+
+   ```bash
+   journalctl -u aquaflow-update -n 30 --no-pager
+   ```
+
+A [rollback](rollback.md) takes the same way.
+
+### Daily work
+
+| Task | Command |
+| --- | --- |
+| Apply changed settings, or try a refused release again | `sudo aquaflow-update --now` |
+| State | `systemctl status aquaflow-api aquaflow-worker` |
+| Logs | `journalctl -u aquaflow-api -f` |
+| Which release runs | `curl https://api.example.com/health/live` |
+| New version of these scripts | `git pull` in the folder, then the command of step 2 |
+
+Settings are checked before the running services are touched. A wrong value therefore stops nothing.
+
+Not covered by the scripts: updates of the operating system (turn on `unattended-upgrades`), the firewall, access by SSH, and the [daily backup](backup-recovery.md).
+
+**Tested** on an Ubuntu 24.04 system with systemd and a private registry: installation, wrong password, missing settings, first release, update, a release that ends at once, one that hangs, one without its migration, one whose worker is broken, rollback, and a restart of the server. Under constant requests no request failed; the longest took 3.3 seconds. Not tested: a certificate for a real domain, because that needs a real server.
 
 One server is one point of failure. Use two behind a load balancer when an outage of some minutes is not acceptable.
 

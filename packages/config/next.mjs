@@ -24,6 +24,8 @@ export function webConfig({ port, extraHeaders = [] } = {}) {
   return {
     reactStrictMode: true, poweredByHeader: false, turbopack: { root: fileURLToPath(new URL('../..', import.meta.url)) },
     transpilePackages: ['@aquaflow/ui'],
+    // Files of up to 10 MB pass through proxy.ts together with their form. A smaller limit would cut them off silently.
+    experimental: { proxyClientMaxBodySize: '12mb' },
     env: { APP_PORT: String(port ?? '') },
     async rewrites() { return [{ source: '/api/v1/:path*', destination: `${api}/api/v1/:path*` }]; },
     async headers() {

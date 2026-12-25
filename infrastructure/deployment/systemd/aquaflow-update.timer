@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for a new AquaFlow release every minute
+
+[Timer]
+OnActiveSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -28,7 +28,7 @@ Related phases were built together, so commits and the three migrations span sev
 | 20 | [Notifications, Background Jobs and Cache](#phase-20) | Done, live provider pending | Message relay and provider, DLT templates |
 | 21 | [Analytics and Reports](#phase-21) | Done | None |
 | 22 | [Security and QA](#phase-22) | Done, phones and outside test pending | Devices, outside penetration test |
-| 23 | [Deployment and Production](#phase-23) | Prepared, blocked | Container host, managed PostgreSQL, object storage, domains, provider accounts, approval for the first production deployment |
+| 23 | [Deployment and Production](#phase-23) | Prepared, blocked | The own server, managed PostgreSQL, object storage, domains, provider accounts, approval for the first production deployment |
 
 ## Build and test results
 
@@ -420,12 +420,12 @@ Related phases were built together, so commits and the three migrations span sev
 
 | | |
 | --- | --- |
-| Completed | Container image, release and rollback workflows with approval gates, five Vercel projects, monitoring rules, backup and restore scripts, guides |
+| Completed | Container image, release and rollback workflows with approval gates, setup script and updater for an own server, five Vercel projects, monitoring rules, backup and restore scripts, guides |
 | Files | `.github`, `infrastructure`, `apps/*/vercel.json`, `docs/deployment` |
 | Database | None |
 | API | None |
-| Tests | All five apps build with the Vercel tool; image starts, migrates and stops cleanly; restore drill passes |
+| Tests | All five apps build with the Vercel tool; image starts, migrates and stops cleanly; restore drill passes; server setup, updates, five kinds of bad release, rollback and reboot on an Ubuntu 24.04 test system |
 | Build | Passes |
 | Known issues | **Nothing is deployed.** Production smoke tests, domains and live recovery have not been possible |
-| Pending | Container host, managed PostgreSQL, object storage, domains, provider accounts, approval for the first production deployment |
+| Pending | The own server, managed PostgreSQL, object storage, domains, provider accounts, approval for the first production deployment |
 | Next | Operation and improvement |

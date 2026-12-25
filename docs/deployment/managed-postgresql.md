@@ -46,7 +46,7 @@ People should not use the owner login. If someone must, use a named login for th
 1. Create an empty database `aquaflow` with UTF-8.
 2. Set `DIRECT_DATABASE_URL` in the GitHub environment `production-database`.
 3. Run the *Release* workflow. It applies all migrations, creates roles, permissions, categories and rules.
-4. Create the first administrator once:
+4. Create the first administrator once. On your own server, `create-admin.sh` [asks for the password](backend.md#install). Elsewhere:
 
    ```bash
    podman run --rm --env-file seed.env ghcr.io/OWNER/aquaflow-migrate:<commit>

@@ -59,7 +59,7 @@ A failing step stops everything after it. Because migrations are always compatib
 
 `VERCEL_ORG_ID` and the project ids are in `.vercel/project.json` after `vercel link`, or in the settings of the team and of each project.
 
-**4. Deploy hooks.** A hook is an address that makes your host fetch `ghcr.io/<owner>/aquaflow-api:production` again. Most platforms offer one. On your own server, `podman auto-update` does it by timer, and the secrets stay empty.
+**4. Deploy hooks.** A hook is an address that makes your host fetch `ghcr.io/<owner>/aquaflow-api:production` again. Most platforms offer one. On your own server, [`aquaflow-update`](backend.md#how-a-release-arrives) looks for it every minute, and the secrets stay empty.
 
 **5. Images** in the GitHub registry are private at first. Give the container host a token that may only read packages.
 

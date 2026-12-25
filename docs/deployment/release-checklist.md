@@ -12,7 +12,7 @@
 
 - [ ] Managed PostgreSQL 16 with point-in-time recovery ([guide](managed-postgresql.md))
 - [ ] Private object storage bucket with versioning
-- [ ] Container host for API and worker ([guide](backend.md))
+- [ ] Container host for API and worker ([guide](backend.md), [own server](backend.md#on-your-own-server))
 - [ ] Domains and certificates ([guide](domains-dns.md))
 - [ ] All [variables](environment-variables.md); `FIELD_ENCRYPTION_KEY` also in a vault
 - [ ] Prometheus reads `/metrics`, alerts reach a person
@@ -37,7 +37,8 @@
 
 - [ ] Penetration test by an outside party
 - [ ] Demo accounts do not exist: `SEED_DEMO` was never used there
-- [ ] First administrator has changed the password, seed variables are removed
+- [ ] First administrator has signed in; if seed variables were used, they are removed
+- [ ] The own address, not one of Vercel, appears in the audit log after signing in to a console
 
 **Phones**
 

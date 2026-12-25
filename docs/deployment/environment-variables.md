@@ -26,8 +26,9 @@ Both processes get the same values.
 | `COOKIE_DOMAIN`, `COOKIE_SAMESITE` | empty, `lax` | Leave as they are with the same-origin forwarding |
 | `PUBLIC_API_URL` | **required** | `https://api.example.com`. Used in links to files |
 | `WEB_CUSTOMER_URL` | **required** | `https://www.example.com`. Used in links in messages |
-| `TRUST_PROXY_HOPS` | 1 | Number of proxies in front. Too high lets clients fake their address |
-| `RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE` | 300, 30 | Per user or address and instance |
+| `TRUST_PROXY_HOPS` | 1 | Number of proxies of your own in front of the API, usually Caddy or one load balancer. Do not count Vercel. Too high lets clients fake their address |
+| `WEB_PROXY_KEY` | **required**, secret | At least 32 characters: `openssl rand -hex 32`. The same value in the API and in all web apps, which use it to [pass on the address of their visitors](vercel.md#how-a-request-reaches-the-api). To change it: set `new,old` in the API, then the new one in the web apps, then only the new one in the API |
+| `RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE` | 300, 30 | Per address of the visitor, and per instance |
 | `CACHE_MAX_ENTRIES`, `CACHE_TTL_SECONDS`, `CACHE_STALE_SECONDS` | 5000, 300, 600 | [Server cache](../cache/server-cache.md) |
 | `STORAGE_DRIVER` | `s3`, **required** | Local files are refused in production |
 | `OBJECT_STORAGE_ENDPOINT`, `_REGION`, `_BUCKET` | **required** | From the provider |
@@ -53,6 +54,7 @@ Both processes get the same values.
 | Variable | Apps | Secret | Meaning |
 | --- | --- | --- | --- |
 | `API_ORIGIN` | all | no, but server only | Where `/api/v1` is forwarded to. A production build stops without it |
+| `WEB_PROXY_KEY` | all | **yes** | The same value as in the API. Without it, a production site answers 503 for everything that needs the API |
 | `NEXT_PUBLIC_REALTIME_URL` | all | no | `https://api.example.com` |
 | `NEXT_PUBLIC_FILES_ORIGIN` | all | no | Origin of the object storage, allowed for images |
 | `NEXT_PUBLIC_SITE_URL` | customer | no | Own address, for search engines |

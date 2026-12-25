@@ -36,7 +36,7 @@ AquaFlow is a **modular monolith**: one codebase and one image, started as API o
 
 1. The browser calls `/api/v1/...` on its own site. Next.js forwards it to the API, so cookies stay first-party.
 2. `contextMiddleware` opens a context (request id, address) that follows the request through every async call.
-3. Rate limits count per user or address, with a tighter limit on sign-in routes.
+3. Rate limits count per address of the visitor, with a tighter limit on sign-in routes. The web apps pass this address on and prove who they are with a shared key.
 4. `AuthGuard` verifies the token, reads the session, membership and roles **from the database**, and sets tenant or customer in the context. A route without an access rule is refused, so forgetting one cannot open a hole.
 5. Zod validates path, query and body. Unknown fields are dropped.
 6. For changing requests, the idempotency layer returns the earlier answer when the key was used before.

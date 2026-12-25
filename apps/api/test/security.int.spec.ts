@@ -117,6 +117,20 @@ describe('Authentication', () => {
     await a.owner.patch(`users/members/${member.membershipId ?? member.memberships?.[0]?.id ?? member.id}`, { status: 'SUSPENDED' });
     await fails(boss.get('vendor-orders'), 403);
   });
+  it('counts requests per visitor and believes only the web apps about who that is', async () => {
+    const ask = async (headers: Record<string, string>) => { const r = await fetch(`${h.base}/api/v1/categories`, { headers }); return { status: r.status, left: r.headers.has('x-ratelimit-remaining') ? Number(r.headers.get('x-ratelimit-remaining')) : null }; };
+    const [key, old] = ['new-key-for-tests-0123456789-0123456789', 'old-key-for-tests-0123456789-0123456789'];
+    const first = await ask({ 'X-Web-Key': key, 'X-Web-Client': '203.0.113.1' });
+    expect((await ask({ 'X-Web-Key': key, 'X-Web-Client': '203.0.113.2' })).left).toBe(first.left); // somebody else starts from the full number
+    expect((await ask({ 'X-Web-Key': old, 'X-Web-Client': '203.0.113.1' })).left).toBe(first.left! - 1); // also while the key is being changed
+    // Claiming another address without the key changes nothing: the connection counts.
+    const one = await ask({ 'X-Web-Client': '203.0.113.3' }); expect((await ask({ 'X-Web-Client': '203.0.113.4' })).left).toBe(one.left! - 1);
+    expect((await ask({ 'X-Web-Key': 'x'.repeat(39), 'X-Web-Client': '203.0.113.5' })).status).toBe(403);
+    expect(await ask({ 'X-Web-Key': key })).toEqual({ status: 200, left: null }); // a page rendered for many people is not counted
+    const u = unique(); await h.world.person('Visitor', u.email, u.phone, true);
+    const signIn = await fetch(`${h.base}/api/v1/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Aqua-Scope': 'customer', 'X-Web-Key': key, 'X-Web-Client': '203.0.113.9' }, body: JSON.stringify({ identifier: u.email, password: PASSWORD }) }); expect(signIn.status).toBe(200);
+    expect(await h.system(() => h.db.userSession.count({ where: { ip: '203.0.113.9' } }))).toBe(1);
+  });
   it('denies anonymous access to anything that is not public', async () => {
     for (const p of ['orders', 'vendor-orders', 'users', 'payments', 'platform/status', 'reports/sales', 'audit-logs']) await fails(h.world.anon().get(p), 401);
   });

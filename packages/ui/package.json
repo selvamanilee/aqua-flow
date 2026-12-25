@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./screens": "./src/screens/index.ts",
+    "./proxy": "./src/proxy.ts",
     "./server": "./src/server.ts",
     "./theme.css": "./src/theme.css"
   },

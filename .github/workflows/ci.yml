@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: node scripts/check-policies.mjs
       - run: node scripts/check-docs.mjs
+      - run: shellcheck scripts/*.sh infrastructure/*/*.sh
 
   static:
     name: ${{ matrix.task }}

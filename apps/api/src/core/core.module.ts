@@ -1,10 +1,11 @@
 import { Global, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AuditService } from './audit.service';
 import { AuthGuard, PermissionCatalog } from './auth.guard';
 import { CacheService } from './cache.service';
+import { ClientThrottlerGuard } from './throttler.guard';
 import { createDb, Db, DbLifecycle } from './db';
 import { env } from './env';
 import { ErrorFilter } from './errors';
@@ -23,7 +24,7 @@ const shared = [AuditService, CacheService, JobService, WorkerService, StorageSe
   ],
   providers: [
     { provide: Db, useFactory: () => createDb() }, DbLifecycle, ...shared,
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: ClientThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: ErrorFilter },
     { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor },

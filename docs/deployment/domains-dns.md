@@ -15,7 +15,7 @@ Example names; replace `example.com` everywhere.
 ## Steps
 
 1. Vercel: open each project, *Settings → Domains*, add the name, create the record it shows. Vercel issues the certificate.
-2. API: add the name at the host, or let Caddy fetch the certificate on your own server.
+2. API: add the name at the host, or let Caddy fetch the certificate on [your own server](backend.md#on-your-own-server).
 3. Set the variables that contain addresses: `CORS_ORIGINS`, `PUBLIC_API_URL`, `WEB_CUSTOMER_URL` for the API; `API_ORIGIN` and `NEXT_PUBLIC_*` for the web apps; `EXPO_PUBLIC_API_URL` in `eas.json`. Rebuild web and mobile apps, because these values are built in.
 4. Set the webhook address at the payment provider.
 5. Add `CAA` records for the certificate authorities you use, and SPF, DKIM and DMARC for the domain that sends email.

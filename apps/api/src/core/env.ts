@@ -23,6 +23,8 @@ const schema = z.object({
   PUBLIC_API_URL: z.string().default('http://localhost:4000'),
   WEB_CUSTOMER_URL: z.string().default('http://localhost:3000'),
   TRUST_PROXY_HOPS: z.coerce.number().default(1),
+  /** Shared with the web apps, which pass on the address of their visitors. While it is being changed: "new,old". */
+  WEB_PROXY_KEY: z.string().default('').transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean)).refine((v) => v.every((k) => k.length >= 32), 'needs at least 32 characters'),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().default(300),
   /** Sign-in, sign-up and code requests per address and minute. Raise it with care when many people share one address. */
   AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).default(30),
@@ -76,6 +78,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (env.EXPOSE_DEV_CODES) problems.push('EXPOSE_DEV_CODES is not allowed');
     if (!env.ALLOW_SANDBOX_PROVIDERS && (env.PAYMENT_PROVIDER === 'sandbox' || env.PAYOUT_PROVIDER === 'sandbox')) problems.push('sandbox payment and payout providers are not allowed (set ALLOW_SANDBOX_PROVIDERS=true only for a demo)');
     if (env.APP_ENV === 'production' && env.ALLOW_SANDBOX_PROVIDERS) problems.push('ALLOW_SANDBOX_PROVIDERS is not allowed when APP_ENV=production');
+    if (env.APP_ENV === 'production' && !env.WEB_PROXY_KEY.length) problems.push('WEB_PROXY_KEY must be set, here and in the web apps (without it all visitors share one rate limit)');
     if (env.STORAGE_DRIVER === 'local' && env.APP_ENV === 'production') problems.push('STORAGE_DRIVER must be s3 (container disks are not durable)');
   }
   if (env.STORAGE_DRIVER === 's3' && (!env.OBJECT_STORAGE_ACCESS_KEY || !env.OBJECT_STORAGE_SECRET_KEY)) problems.push('OBJECT_STORAGE_ACCESS_KEY and OBJECT_STORAGE_SECRET_KEY are required for s3 storage');

@@ -1,11 +1,13 @@
 # TLS in front of the API on one server. Caddy fetches and renews the certificate and passes WebSockets through.
-api.example.com {
+# "setup-server.sh" puts in the address and installs this file as /etc/caddy/aquaflow.caddy.
+API_DOMAIN {
 	encode zstd gzip
-	# Only the monitoring network may read the metrics; they are protected by METRICS_TOKEN as well.
+	# The metrics are for the monitoring on this server or in its network; they are protected by METRICS_TOKEN as well.
 	@metrics path /metrics
 	respond @metrics 404
 	reverse_proxy 127.0.0.1:4000 {
-		health_uri /health/ready
-		health_interval 10s
+		# While a new release starts, requests wait instead of failing.
+		lb_try_duration 30s
+		lb_try_interval 250ms
 	}
 }

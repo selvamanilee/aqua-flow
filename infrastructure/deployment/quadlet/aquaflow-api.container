@@ -1,13 +1,14 @@
-# systemd unit for one server with Podman 4.6 or newer: copy to /etc/containers/systemd/, then "systemctl daemon-reload".
+# systemd unit for one server with Podman 4.9 or newer. "setup-server.sh" installs it to /etc/containers/systemd/.
 # /etc/aquaflow/api.env holds the production variables (docs/deployment/environment-variables.md), readable by root only.
 [Unit]
 Description=AquaFlow API
 Wants=network-online.target
 After=network-online.target
+StartLimitIntervalSec=0
 
 [Container]
-Image=ghcr.io/OWNER/aquaflow-api:production
-AutoUpdate=registry
+# The release in service. Only aquaflow-update changes what this name stands for.
+Image=localhost/aquaflow-api:current
 Network=aquaflow.network
 ContainerName=aquaflow-api
 EnvironmentFile=/etc/aquaflow/api.env
@@ -17,14 +18,18 @@ Tmpfs=/tmp
 DropCapability=all
 NoNewPrivileges=true
 HealthCmd=["node","-e","fetch('http://127.0.0.1:4000/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-HealthInterval=15s
+HealthInterval=5s
 HealthStartPeriod=40s
-HealthRetries=3
-PodmanArgs=--stop-timeout=30
+HealthRetries=6
+# "healthy": the service counts as started only when the health check passes. aquaflow-update waits for that.
+PodmanArgs=--stop-timeout=30 --pull=never --sdnotify=healthy
 
 [Service]
 Restart=always
-TimeoutStartSec=300
+RestartSec=5
+# Starting and becoming healthy. After that, a new attempt.
+TimeoutStartSec=120
+TimeoutStopSec=45
 
 [Install]
 WantedBy=multi-user.target

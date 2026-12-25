@@ -52,7 +52,9 @@ Each app has a `vercel.json`:
 
 `next.config` forwards `/api/v1/*` of each app to `API_ORIGIN`. The browser sees one origin, so cookies are first-party. Realtime connects directly to `NEXT_PUBLIC_REALTIME_URL`, because Vercel does not forward WebSockets; the API's `CORS_ORIGINS` must list the web addresses for it.
 
-The forwarding adds one proxy between client and API. Client addresses in rate limits and audit log come from the chain of `X-Forwarded-For`; set `TRUST_PROXY_HOPS` so that it counts the proxies you control: 1 for a direct load balancer, 2 if requests pass Vercel *and* a load balancer. Check a real request in the audit log after the first release.
+The API sees a server of Vercel as the sender of these requests. Without more information all visitors would share one rate limit, and the audit log would show addresses of Vercel. Therefore `proxy.ts` in each app passes on the address of the visitor, and proves with `WEB_PROXY_KEY` that it is the web app. The API believes nobody else, and refuses a wrong key with `WEB_KEY_WRONG`, so a mistake shows up at the first request. Pages that Vercel renders for many people at once are not counted.
+
+After the first release, sign in and look at your own address in the account under *Where you are signed in*.
 
 ## Check a build on your computer
 
@@ -69,5 +71,5 @@ This is what the workflow does. All five apps have been built this way.
 ## Limits to know
 
 - The Hobby plan is for personal, non-commercial use. A marketplace needs the Pro plan.
-- Uploads pass through the forwarding of `/api/v1`. After the first release, upload a document of 10 MB in a console once. If the host refuses it, the limit of the forwarding is the reason; phone apps talk to the API directly and are not affected.
+- Uploads pass through `proxy.ts` and the forwarding of `/api/v1`. After the first release, upload a document of 10 MB in a console once. If the host refuses it, the limit of the forwarding is the reason; phone apps talk to the API directly and are not affected.
 - Product photos are scaled to 1,600 pixels and stored as WebP before the upload, so Vercel's paid image optimisation is not used.
