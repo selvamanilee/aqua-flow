@@ -925,6 +925,9 @@ erDiagram
     uuid id PK
     text name
   }
+  file_contents {
+    text key PK
+  }
   stored_files {
     uuid id PK
     text key UK

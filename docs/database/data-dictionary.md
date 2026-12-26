@@ -2,7 +2,7 @@
 
 # Data dictionary
 
-156 tables and 81 enumerations. Every amount is `numeric(14,2)` in INR, every time is `timestamptz` in UTC, every key is a UUID. Rules that Prisma cannot express (checks, partial unique indexes, append-only triggers, row level security) are listed in [database design](database-design.md).
+157 tables and 81 enumerations. Every amount is `numeric(14,2)` in INR, every time is `timestamptz` in UTC, every key is a UUID. Rules that Prisma cannot express (checks, partial unique indexes, append-only triggers, row level security) are listed in [database design](database-design.md).
 
 ## Identity and tenancy
 
@@ -2845,6 +2845,14 @@ Indexes: `unique([userId, key])`, `index([expiresAt])`
 | `updated_at` | timestamptz | no |  | set on update |
 
 Indexes: `unique([scope, name])`
+
+### `file_contents`
+
+| Column | Type | Null | Key | Default |
+|---|---|---|---|---|
+| `key` | text | no | PK |  |
+| `body` | bytea | no |  |  |
+| `created_at` | timestamptz | no |  | now() |
 
 ### `stored_files`
 

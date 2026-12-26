@@ -47187,6 +47187,21 @@
      }
     }
    },
+   "FileContent": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string"
+     },
+     "body": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "string",
+      "format": "date-time"
+     }
+    }
+   },
    "StoredFile": {
     "type": "object",
     "properties": {
