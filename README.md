@@ -34,7 +34,7 @@ Open http://localhost:3000 and sign in as `customer@aquaflow.example`. All demo 
 
 ## State
 
-The code of all 23 phases is written and tested. **It is not deployed**, and real payments, payouts and messages need accounts with providers. The delivered compliance rules need a legal review, and the tax on commissions a tax adviser. Details: [Phase tracker](docs/sdd/phase-tracker.md).
+The code of all 23 phases is written and tested. **The five web apps are on Vercel (`https://aquaflow-customer-web.vercel.app` and the consoles), but they show no data: the API and the database are not deployed yet.** Also, real payments, payouts and messages need accounts with providers. The delivered compliance rules need a legal review, and the tax on commissions a tax adviser. Details: [Phase tracker](docs/sdd/phase-tracker.md).
 
 ## Read on
 

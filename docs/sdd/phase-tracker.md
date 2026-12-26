@@ -28,7 +28,7 @@ Related phases were built together, so commits and the three migrations span sev
 | 20 | [Notifications, Background Jobs and Cache](#phase-20) | Done, live provider pending | Message relay and provider, DLT templates |
 | 21 | [Analytics and Reports](#phase-21) | Done | None |
 | 22 | [Security and QA](#phase-22) | Done, phones and outside test pending | Devices, outside penetration test |
-| 23 | [Deployment and Production](#phase-23) | Prepared, blocked | The own server, managed PostgreSQL, object storage, domains, provider accounts, approval for the first production deployment |
+| 23 | [Deployment and Production](#phase-23) | Prepared, blocked | The own server, managed PostgreSQL, object storage, domains, provider accounts |
 
 ## Build and test results
 
@@ -426,6 +426,6 @@ Related phases were built together, so commits and the three migrations span sev
 | API | None |
 | Tests | All five apps build with the Vercel tool; image starts, migrates and stops cleanly; restore drill passes; server setup, updates, five kinds of bad release, rollback and reboot on an Ubuntu 24.04 test system |
 | Build | Passes |
-| Known issues | **Nothing is deployed.** Production smoke tests, domains and live recovery have not been possible |
-| Pending | The own server, managed PostgreSQL, object storage, domains, provider accounts, approval for the first production deployment |
+| Known issues | **Only the web apps are deployed, without an API: they show no data.** Production smoke tests, domains and live recovery have not been possible |
+| Pending | The own server, managed PostgreSQL, object storage, domains, provider accounts |
 | Next | Operation and improvement |
