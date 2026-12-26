@@ -29,12 +29,14 @@ A failing step stops everything after it. Because migrations are always compatib
 
 ## Settings in GitHub
 
-**1. Main branch.** `main` exists, but it is not the default branch yet and has no protection. Change the default under *Settings → General*, and protect it under *Settings → Rules*:
+**1. Main branch.** `main` exists. Two settings are left:
 
-- Changes only by pull request. As soon as two people work on the code: at least one approval, and dismiss approvals after new commits. GitHub does not let you approve your own pull request, so one person alone would be locked out
-- Required checks: `policies`, `lint`, `typecheck`, `test:unit`, `Migrations and integration tests`, `Browser tests`, `Mobile bundles` (both), `API image`, `dependencies`, `code`
-- No force pushes, no deletion
-- A second rule for tags `v*`: only maintainers may create them
+- *Settings → General → Default branch*: `main`
+- *Settings → Rules → Rulesets → New ruleset → Import a ruleset*: choose [`protect-main.json`](../../.github/rulesets/protect-main.json), then *Create*
+
+The rules allow changes only by pull request, require all checks of CI and Security, and forbid force pushes and deletion. The required checks are listed by name: when a job in a workflow gets another name, change the ruleset too, or every pull request waits forever.
+
+As soon as two people work on the code, also require one approval. GitHub does not let you approve your own pull request, so one person alone would be locked out. A second ruleset for tags `v*` should let only maintainers create them.
 
 **2. Environments** under *Settings → Environments*:
 
