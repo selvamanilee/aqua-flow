@@ -80,7 +80,10 @@ export async function seedDemo(app: INestApplicationContext, base: string, passw
     await maker.owner.post('users/members', { fullName: 'Suresh Babu', email: mail('branch'), phone: '9000030001', roleCode: 'BRANCH_MANAGER', title: 'Branch manager' });
     await maker.owner.post('users/members', { fullName: 'Geetha Mohan', email: mail('warehouse'), phone: '9000030002', roleCode: 'WAREHOUSE_MANAGER', title: 'Warehouse manager' });
     await maker.owner.post('users/members', { fullName: 'Prakash Raj', email: mail('fleet'), phone: '9000030003', roleCode: 'FLEET_MANAGER', title: 'Fleet manager' });
-    await Promise.all(['branch', 'warehouse', 'fleet'].map((x) => w.activate(mail(x))));
+    await ro.owner.post('users/members', { fullName: 'Revathi Krishnan', email: mail('servicedesk'), phone: '9000030004', roleCode: 'BRANCH_MANAGER', title: 'Service desk manager' });
+    await ro.owner.post('users/members', { fullName: 'Mohan Das', email: mail('servicestore'), phone: '9000030005', roleCode: 'WAREHOUSE_MANAGER', title: 'Spare parts manager' });
+    await metro.owner.post('users/members', { fullName: 'Yusuf Ali', email: mail('dispatch'), phone: '9000030006', roleCode: 'BRANCH_MANAGER', title: 'Dispatch manager' });
+    await Promise.all(['branch', 'warehouse', 'fleet', 'servicedesk', 'servicestore', 'dispatch'].map((x) => w.activate(mail(x))));
     const van = await maker.owner.post('vehicles', { registrationNo: 'TN09AB1234', type: 'Van', capacityJars: 80, capacityKg: 1600, insuranceExpiry: addDays(today, 200) });
     await maker.owner.post('vehicles', { registrationNo: 'TN09CD5678', type: 'Truck', capacityJars: 240, capacityKg: 5000, insuranceExpiry: addDays(today, 24) });
     const [rider, driver, waterRider, raviRider, techA, techB] = await Promise.all([

@@ -102,6 +102,20 @@ Two scripts do the work:
 
 **To try the server without payment accounts**, set `APP_ENV=preview`, `ALLOW_SANDBOX_PROVIDERS=true`, `PAYMENT_PROVIDER=sandbox` and `PAYOUT_PROVIDER=sandbox`, and leave the four `RAZORPAY…` values empty. No money moves then, and the console says so. Use a separate database for this, never the one of real customers.
 
+To fill a trial with demo businesses, orders and accounts, run this once after the first release. It asks for one password for all demo accounts and refuses to run with `APP_ENV=production`. The web apps are public, so choose a password that is written nowhere in this repository:
+
+```bash
+sudo aqua-flow/infrastructure/deployment/create-demo.sh
+```
+
+| App | Accounts, each `@aquaflow.example` |
+| --- | --- |
+| Shop | `customer`, `customer2`, `corporate` |
+| Admin | `admin`, `operations`, `finance` |
+| Sellers | `manufacturer`, `water`, `seller` |
+| Service providers | `service`, `servicedesk`, `servicestore` |
+| Distributors | `distributor`, `wholesaler`, `dispatch` |
+
 ### How a release arrives
 
 1. The [Release workflow](ci-cd.md) moves the tag `:production` to the new image.
