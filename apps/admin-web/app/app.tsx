@@ -3,7 +3,7 @@ import { Console, ConsoleApp } from '@aquaflow/ui';
 import { finance, platformScreens as p, sales, service, supply } from '@aquaflow/ui/screens';
 
 const config: ConsoleApp = {
-  product: 'Admin', scope: 'platform', promise: 'Every business, order and rupee on the marketplace, in one place.',
+  product: 'Admin', scope: 'platform', photo: 'street', promise: 'Every business, order and rupee on the marketplace, in one place.',
   screens: [
     p.vendorQueue, p.vendors, p.tenants, p.complianceHome, p.complianceDocuments, p.requirements, p.users, p.roles,
     sales.vendorOrders, sales.deliveries, sales.subscriptions, sales.moderation, sales.categories, sales.serviceCategories, sales.products, sales.coupons, sales.promotions, sales.reviews, sales.customers, sales.corporateAccounts, sales.corporateContracts,

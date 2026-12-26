@@ -6,10 +6,11 @@ import { useRouter } from 'next/navigation';
 import { ReactNode, useState } from 'react';
 import { Notice } from './bits';
 import { SchemaForm } from './form';
-import { Kolam, Wordmark } from './kolam';
+import { Wordmark } from './kolam';
+import { Photo, PhotoCredit, PhotoName } from './photo';
 
-export function AuthFrame({ product, promise, children }: { product?: string; promise: string; children: ReactNode }) {
-  return <div className="grid min-h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"><aside className="relative hidden overflow-hidden bg-stone p-10 text-kolam lg:flex lg:flex-col lg:justify-between"><Wordmark product={product} /><Kolam size={5} animate stroke={0.13} dot={0.17} className="absolute top-1/2 left-1/2 w-[92%] max-w-[36rem] -translate-x-1/2 -translate-y-1/2 opacity-90" /><p className="relative max-w-[26ch] text-[1.625rem] leading-tight font-medium" style={{ fontStretch: '112%' }}>{promise}</p></aside><main className="flex flex-col justify-center px-5 py-10 sm:px-12"><div className="mx-auto w-full max-w-md"><div className="mb-10 text-stone dark:text-kolam lg:hidden"><Wordmark product={product} /></div>{children}</div></main></div>;
+export function AuthFrame({ product, promise, photo, children }: { product?: string; promise: string; photo: PhotoName; children: ReactNode }) {
+  return <div className="grid min-h-dvh lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]"><aside className="relative hidden overflow-hidden bg-stone p-10 text-kolam lg:flex lg:flex-col lg:justify-between"><Photo name={photo} eager className="absolute inset-0 h-full w-full" /><div className="photo-shade absolute inset-0" /><div className="relative"><Wordmark product={product} /></div><div className="relative grid gap-4"><p className="max-w-[26ch] text-[1.625rem] leading-tight font-medium" style={{ fontStretch: '112%' }}>{promise}</p><PhotoCredit name={photo} className="text-kolam/85" /></div></aside><main className="flex flex-col justify-center px-5 py-10 sm:px-12"><div className="mx-auto w-full max-w-md"><div className="mb-10 text-stone dark:text-kolam lg:hidden"><Wordmark product={product} /></div>{children}</div></main></div>;
 }
 export function LoginForm({ onDone, register, forgot }: { onDone?: () => void; register?: ReactNode; forgot: string }) {
   const { login } = useSession();

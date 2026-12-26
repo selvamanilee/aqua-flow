@@ -17,7 +17,14 @@ export class Actor {
       headers: { ...(body !== undefined && !form && { 'Content-Type': 'application/json' }), ...(this.token && { Authorization: `Bearer ${this.token}` }), 'X-Aqua-Scope': this.scope, 'X-Token-Transport': 'body', ...(this.tenantId && { 'X-Tenant-Id': this.tenantId }), ...headers },
     });
   }
+  /** Set by the large demo seed: work refused with BUSY left nothing behind, so it is tried again. */
+  static patient = false;
   async call<T = any>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+    for (let tries = 0; ; tries++) {
+      try { return await this.once<T>(method, path, body, headers); } catch (e) { if (!Actor.patient || tries > 8 || (e as ApiFailure).code !== 'BUSY') throw e; await new Promise((r) => setTimeout(r, 30 * (tries + 1))); }
+    }
+  }
+  private async once<T = any>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
     const res = await this.raw(method, path, body, headers);
     const text = await res.text();
     const data = text && res.headers.get('content-type')?.includes('json') ? JSON.parse(text) : text;

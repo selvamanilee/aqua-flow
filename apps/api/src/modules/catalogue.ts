@@ -123,6 +123,8 @@ export class CatalogueService {
   remove(id: string) { return this.change(id, 'delete', (tx) => tx.product.update({ where: { id }, data: { deletedAt: new Date(), status: 'INACTIVE' } })); }
   /** Lists a supplier's product under the buyer's own catalogue, linked so that received goods land on it. */
   async importVariant(tx: Tx, buyerTenantId: string, sourceVariantId: string) {
+    // Two first receipts of the same product may arrive together: the second waits and then finds the copy of the first.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${buyerTenantId}/${sourceVariantId}`}, 0))`;
     const existing = await tx.productVariant.findFirst({ where: { tenantId: buyerTenantId, sourceVariantId } });
     if (existing) return existing;
     const source = found(await tx.productVariant.findUnique({ where: { id: sourceVariantId }, include: { product: true } }), 'Product');
@@ -146,7 +148,7 @@ export class CatalogueController {
   reviews(@Param('id', ParseUUIDPipe) id: string, @Filter() q: v.ListQuery) { return paginate(this.db.productReview, q, { where: { productId: id, status: 'PUBLISHED' }, select: { id: true, rating: true, title: true, body: true, createdAt: true, customer: { select: { name: true } } }, map: (r) => ({ ...r, customer: { name: r.customer.name.split(' ')[0] } }) }); }
 
   @Get('products') @Route({ summary: 'Products in my catalogue, or all products for platform staff', can: ['catalog.read'], paged: true, returns: 'Product' })
-  list(@Filter() q: v.ListQuery) { return paginate(this.db.product, q, { where: { deletedAt: null }, search: ['name', 'brand'], filters: ['status', 'productType', 'categoryId', 'vendorId'], sort: ['name'], include: { category: { select: { name: true } }, vendor: { select: { displayName: true } }, productVariants: { select: { id: true, name: true, sku: true, mrp: true, active: true, productInventory: { select: { available: true } }, productPrices: { select: { priceType: true, minQty: true, price: true } } } } } }); }
+  list(@Filter() q: v.ListQuery) { return paginate(this.db.product, q, { where: { deletedAt: null }, search: ['name', 'brand'], filters: ['status', 'productType', 'categoryId', 'vendorId'], sort: ['name'], include: { category: { select: { name: true } }, vendor: { select: { displayName: true } }, productImages: { select: { id: true, fileId: true, url: true }, orderBy: { sortOrder: 'asc' }, take: 1 }, productVariants: { select: { id: true, name: true, sku: true, mrp: true, active: true, productInventory: { select: { available: true } }, productPrices: { select: { priceType: true, minQty: true, price: true } } } } } }); }
   @Get('products/variants') @Route({ summary: 'Sizes of my products with free stock, for pickers', can: ['catalog.read', 'inventory.read'], paged: true, returns: 'ProductVariant' })
   sizes(@Filter() q: v.ListQuery) { return paginate(this.db.productVariant, q, { where: { active: true, product: { deletedAt: null } }, search: ['sku', 'name', 'product.name'], filters: ['productId'], sort: ['sku'], include: { product: { select: { name: true, productType: true } }, productInventory: { select: { available: true } } } }); }
   @Get('products/:id') @Route({ summary: 'One product with variants, prices and stock', can: ['catalog.read'], returns: 'Product' }) get(@Param('id', ParseUUIDPipe) id: string) { return this.catalogue.mine(id); }

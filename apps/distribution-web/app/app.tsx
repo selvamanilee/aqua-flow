@@ -5,7 +5,7 @@ import type { BusinessType } from '@aquaflow/types';
 
 const TYPES: BusinessType[] = ['DISTRIBUTOR', 'WHOLESALER', 'MANUFACTURER', 'WATER_COMPANY'];
 const config: ConsoleApp = {
-  product: 'Distribution', scope: 'tenant', promise: 'Full trucks, clear challans and no missing jar between the plant and the shop.', register: true,
+  product: 'Distribution', scope: 'tenant', photo: 'route', promise: 'Full trucks, clear challans and no missing jar between the plant and the shop.', register: true,
   acceptTenant: (t) => TYPES.includes(t.businessType), onboarding: () => <b.RegistrationWizard types={TYPES} />, banner: () => <b.RegistrationBanner />,
   quick: [{ href: '/distribution/orders', label: 'Bulk orders', icon: 'pi-share-alt' }, { href: '/distribution/dispatches', label: 'Dispatches', icon: 'pi-truck' }],
   screens: [

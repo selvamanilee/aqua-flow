@@ -1,13 +1,10 @@
 'use client';
-import { ART, inr, Kolam, Notice, useApi } from '@aquaflow/ui';
+import { inr, Notice, Photo, PhotoCredit, useApi } from '@aquaflow/ui';
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 import { AddButton, Stepper } from './parts';
 import { priceOf, Product, stockOf } from './product';
 import { useShop } from './state';
-
-/** A ring of dots around the doorstep, open in the middle where the jar stands. */
-const RING = Array.from({ length: 11 }, (_, y) => Array.from({ length: 11 }, (_x, x) => [x, y] as const)).flat().filter(([x, y]) => { const d = Math.abs(x - 5) + Math.abs(y - 5); return d <= 5 && d >= 3; });
 
 export function Hero({ first }: { first: Product | null }) {
   const { pin, setPin } = useShop(); const [draft, setDraft] = useState<string | null>(null); const [bad, setBad] = useState(false); const [n, setN] = useState(2);
@@ -24,7 +21,7 @@ export function Hero({ first }: { first: Product | null }) {
           {jar && size && <AddButton product={jar} variant={size} quantity={n} size="lg">Add {n} {n === 1 ? 'jar' : 'jars'}, {inr((Number(priceOf(size)) * n).toFixed(2))}</AddButton>}</div>
           <div className="mt-3 min-h-6 text-ink-2" aria-live="polite">{bad ? <p className="error">Enter the six digits of your PIN code.</p> : none ? <p>No seller delivers jars to {pin} yet. <Link className="link" href="/shop">See everything on sale</Link></p> : near.error ? <p>{near.error.message}</p> : jar && size ? <p>{jar.name} from <Link className="link" href={`/sellers/${jar.vendor.slug}`}>{jar.vendor.displayName}</Link>, {inr(priceOf(size))} a jar with GST.{jar.isReturnableJar && Number(jar.jarDeposit) > 0 && ` New jars need a deposit of ${inr(jar.jarDeposit)} each, which you get back.`}</p> : pin && near.loading ? <p>Looking for sellers near {pin}</p> : null}</div></div>
       </div>
-      <div className="relative mx-auto hidden aspect-square w-full max-w-[31rem] md:block" aria-hidden><Kolam cells={RING} animate stroke={0.13} dot={0.17} className="h-full w-full text-kolam" /><svg viewBox="0 0 400 400" className="absolute top-1/2 left-1/2 h-[43%] w-[43%] -translate-x-1/2 -translate-y-1/2" dangerouslySetInnerHTML={{ __html: ART.jar }} /></div>
+      <figure className="relative h-60 overflow-hidden rounded-[10px] md:h-[29rem]"><Photo name="hero" eager className="h-full w-full" /><figcaption className="absolute right-2 bottom-2 rounded bg-stone/85 px-2 py-0.5"><PhotoCredit name="hero" /></figcaption></figure>
     </div></section>
   );
 }

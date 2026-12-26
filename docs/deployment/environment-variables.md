@@ -78,4 +78,4 @@ Any answer in the 200 range counts as accepted; everything else is tried again. 
 
 ## Seed
 
-`SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (at least 12 characters) create the first administrator. Set them for one run, then remove them. `SEED_DEMO` is refused with `APP_ENV=production`.
+`SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (at least 12 characters) create the first administrator. Set them for one run, then remove them. `SEED_DEMO` is refused with `APP_ENV=production`. It creates the full demo world with at least 50 records in the main lists of every app; `SEED_DEMO_SIZE=small` creates the short version that the browser tests use.

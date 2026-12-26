@@ -85,6 +85,19 @@ describe('Workflow 5: production to distributor', () => {
     expect(await maker.owner.get(`production/batches/${batch.id}`)).toMatchObject({ status: 'QUARANTINED', statusReason: 'Seal defect' });
     expect((await maker.owner.get('inventory')).data[0].onHand).toBe(before - 50);
   });
+  it('receives two first deliveries of a new product at the same time', async () => {
+    const added = await h.world.product(maker.owner, bottle({ stock: 0 })); await h.world.receive(maker.owner, added.variantId, 10);
+    const drafts = await Promise.all([1, 2].map(async () => {
+      const order = await dist.owner.post('distribution-orders', { relationshipId: rel.id, toWarehouseId: toWh, items: [{ variantId: added.variantId, quantity: 2 }] });
+      await maker.owner.post(`distribution-orders/${order.id}/approve`, { fromWarehouseId: fromWh });
+      const line = (await maker.owner.get(`distribution-orders/${order.id}`)).distributionOrderItems[0];
+      const d = await maker.owner.post('dispatches', { orderId: order.id, plannedDate: todayIn(), items: [{ orderItemId: line.id, quantity: 2 }] });
+      await maker.owner.post(`dispatches/${d.id}/start`); await maker.owner.post(`dispatches/${d.id}/deliver`, { receivedByName: 'Gate keeper' });
+      return dist.owner.get(`dispatches/${d.id}`);
+    }));
+    const receipts = await Promise.all(drafts.map((d) => dist.owner.post('goods-receipts', { dispatchId: d.id, items: [{ dispatchItemId: d.dispatchItems[0].id, receivedQty: 2 }] })));
+    expect(new Set(receipts.map((r) => r.goodsReceiptItems[0].variantId)).size).toBe(1);
+  });
 });
 
 describe('Inventory and jars', () => {

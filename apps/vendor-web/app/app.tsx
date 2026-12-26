@@ -3,7 +3,7 @@ import { Console, ConsoleApp } from '@aquaflow/ui';
 import { business as b, finance, platformScreens as p, sales, service, supply } from '@aquaflow/ui/screens';
 
 const config: ConsoleApp = {
-  product: 'Business', scope: 'tenant', promise: 'From the filling line to the doorstep: orders, stock, jars and earnings of your water business.', register: true,
+  product: 'Business', scope: 'tenant', photo: 'plant', promise: 'From the filling line to the doorstep: orders, stock, jars and earnings of your water business.', register: true,
   onboarding: () => <b.RegistrationWizard />, banner: () => <b.RegistrationBanner />,
   quick: [{ href: '/orders', label: 'Open orders', icon: 'pi-shopping-cart' }, { href: '/products', label: 'Products', icon: 'pi-tags' }],
   screens: [

@@ -33,7 +33,7 @@ pnpm dev
 | http://localhost:4000/api/docs | API documentation |
 | http://localhost:8333 | Object storage, S3 protocol |
 
-The seed creates a demo world: bottlers, distributors, shops, service companies, customers, orders of the last weeks. All accounts use the password in `SEED_DEMO_PASSWORD`.
+The seed creates a demo world: bottlers, distributors, shops, service companies, customers, orders of the last weeks. All accounts use the password in `SEED_DEMO_PASSWORD`. The main lists of every app have at least 50 records; set `SEED_DEMO_SIZE=small` for a quicker start with a few of each.
 
 | Sign in as | Where |
 | --- | --- |

@@ -25,6 +25,8 @@
   --chart: #3b9fd0; --focus: #8fcfec; --overlay: rgb(0 0 0 / .6); --lift: 0 18px 50px -12px rgb(0 0 0 / .7);
   color-scheme: dark;
 }
+/* Keeps light words readable on any photograph. */
+.photo-shade { background: linear-gradient(to bottom, rgb(18 63 71 / .82) 0%, rgb(18 63 71 / .3) 32%, rgb(18 63 71 / .42) 55%, rgb(18 63 71 / .94) 100%); }
 @theme inline {
   --font-sans: 'Anek Latin Variable', system-ui, sans-serif;
   --color-stone: var(--stone); --color-stone-2: var(--stone-2); --color-kolam: var(--kolam); --color-turmeric: var(--turmeric);

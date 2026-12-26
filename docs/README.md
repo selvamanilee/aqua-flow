@@ -47,4 +47,5 @@
 | [Production operations](deployment/production-operations.md) | Monitoring and what to do for each alert |
 | [Backup and recovery](deployment/backup-recovery.md) | Backups, drills, disaster steps |
 | **Quality** | |
+| [Photo credits](photo-credits.md) | Where the photographs come from and their licences |
 | [Test strategy](testing/test-strategy.md) | Levels, coverage of workflows, how to run |

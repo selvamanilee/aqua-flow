@@ -3,7 +3,7 @@ import { Console, ConsoleApp } from '@aquaflow/ui';
 import { business as b, finance, platformScreens as p, sales, service, supply } from '@aquaflow/ui/screens';
 
 const config: ConsoleApp = {
-  product: 'Service desk', scope: 'tenant', promise: 'The right technician, at the right door, with the right filter in the bag.', register: true,
+  product: 'Service desk', scope: 'tenant', photo: 'care', promise: 'The right technician, at the right door, with the right filter in the bag.', register: true,
   acceptTenant: (t) => t.businessType === 'RO_SERVICE_PROVIDER', onboarding: () => <b.RegistrationWizard types={['RO_SERVICE_PROVIDER']} />, banner: () => <b.RegistrationBanner />,
   quick: [{ href: '/bookings', label: 'Open bookings', icon: 'pi-wrench' }, { href: '/schedule', label: 'Schedule', icon: 'pi-calendar-clock' }],
   screens: [

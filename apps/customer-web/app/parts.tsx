@@ -7,9 +7,9 @@ import { priceOf, Product, stockOf, Variant } from './product';
 import { useShop } from './state';
 
 /** The photo of the product, or our drawing of its kind when the seller has not added one. */
-export function Picture({ type, image, alt, className }: { type: string; image?: { url?: string | null; fileId?: string | null } | string | null; alt: string; className?: string }) {
+export function Picture({ type, image, alt, className, photo }: { photo?: string; type: string; image?: { url?: string | null; fileId?: string | null } | string | null; alt: string; className?: string }) {
   const src = typeof image === 'string' ? image : imageSrc(image); const [broken, setBroken] = useState(false);
-  return src && !broken ? <img src={src} alt={alt} width={400} height={400} loading="lazy" decoding="async" onError={() => setBroken(true)} className={cx('object-contain', className)} /> : <svg viewBox="0 0 400 400" {...(alt ? { role: 'img', 'aria-label': alt } : { 'aria-hidden': true })} className={className} dangerouslySetInnerHTML={{ __html: ART[artFor(type)] }} />;
+  return src && !broken ? <img src={src} alt={alt} width={400} height={400} loading="lazy" decoding="async" onError={() => setBroken(true)} className={photo ?? cx('object-contain', className)} /> : <svg viewBox="0 0 400 400" {...(alt ? { role: 'img', 'aria-label': alt } : { 'aria-hidden': true })} className={className} dangerouslySetInnerHTML={{ __html: ART[artFor(type)] }} />;
 }
 export function Stars({ sum, count, long }: { sum: number; count: number; long?: boolean }) {
   if (!count) return long ? <span className="text-ink-2">No reviews yet</span> : null; const v = sum / count;
@@ -29,7 +29,7 @@ export function ProductTile({ product: p }: { product: Product }) {
   const x = p.productVariants[0]; if (!x) return null; const off = x.mrp && Number(x.mrp) > Number(priceOf(x));
   return (
     <li className="group relative flex flex-col">
-      <div className="border-b-2 border-stone/70 px-6 pt-4 dark:border-line-strong"><Picture type={p.productType} image={p.productImages[0]} alt="" className="mx-auto block aspect-square w-full max-w-44 origin-bottom transition-transform duration-200 group-hover:scale-[1.03]" /></div>
+      <div className="border-b-2 border-stone/70 dark:border-line-strong"><Picture type={p.productType} image={p.productImages[0]} alt="" photo="block aspect-[4/5] w-full rounded-t-lg object-cover" className="mx-auto block aspect-square w-full max-w-44 origin-bottom transition-transform duration-200 group-hover:scale-[1.03]" /></div>
       <div className="flex flex-1 flex-col gap-1 pt-3"><h3 className="text-[1.0625rem]"><Link href={`/products/${p.slug}`} className="no-underline after:absolute after:inset-0 group-hover:underline">{p.name}</Link></h3>
         <p className="flex flex-wrap items-center gap-x-2.5 text-[.9375rem] text-ink-2"><span>{p.vendor.displayName}</span><Stars sum={p.ratingSum} count={p.ratingCount} /></p>
         <div className="relative mt-auto flex items-end justify-between gap-2 pt-2"><p className="num text-lg leading-tight font-semibold">{p.productVariants.length > 1 && <span className="text-[.9375rem] font-normal text-ink-2">from </span>}{inr(p.fromPrice ?? priceOf(x))}{off && p.productVariants.length === 1 && <s className="ml-1.5 text-[.9375rem] font-normal text-ink-2">{inr(x.mrp)}</s>}</p>{p.productVariants.length > 1 ? <Link href={`/products/${p.slug}`} className="btn btn-secondary btn-sm z-10">Choose size</Link> : <span className="z-10"><AddButton product={p} variant={x} size="sm">Add</AddButton></span>}</div></div>

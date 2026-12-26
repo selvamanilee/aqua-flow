@@ -7,6 +7,7 @@ import { Db } from '../core/db';
 import { WorkerService } from '../core/jobs';
 import { Actor, idempotent } from './client';
 import { seedAdmin } from './reference';
+import { seedVolume } from './volume';
 import { BusinessSpec, Product, ProductSpec, World } from './world';
 
 const mail = (name: string): string => `${name}@aquaflow.example`;
@@ -23,7 +24,7 @@ const BUSINESSES: { spec: BusinessSpec; products: P[] }[] = [
   { spec: { name: 'Neerja Springs', type: 'WATER_COMPANY', owner: 'Arvind Menon', email: mail('water'), phone: '9000010002', gstin: '33AANCN5678K1Z2', description: 'Family-run water company with its own delivery fleet in south Chennai.', areas: PINS },
     products: [jar20('Neerja', 'NRJ-JAR-20', '60', '40'),
       { name: 'Neerja 5 litre can', brand: 'Neerja', category: 'packaged-water', type: 'WATER_BOTTLE', sku: 'NRJ-CAN-5L', variant: '5 litre', mrp: '75', price: '68', wholesale: '48', volumeMl: 5000, stock: 260, art: 'can', description: 'Five litres with a carry handle and a tap-friendly neck.' },
-      { name: 'Neerja 2 litre bottle', brand: 'Neerja', category: 'packaged-water', type: 'WATER_BOTTLE', sku: 'NRJ-BTL-2L', variant: '2 litre', mrp: '35', price: '32', wholesale: '21', volumeMl: 2000, stock: 600, art: 'bottle', description: 'The family-size bottle for lunch and dinner.' }] },
+      { name: 'Neerja 2 litre bottle', brand: 'Neerja', category: 'packaged-water', type: 'WATER_BOTTLE', sku: 'NRJ-BTL-2L', variant: '2 litre', mrp: '35', price: '32', wholesale: '21', volumeMl: 2000, stock: 600, art: 'large', description: 'The family-size bottle for lunch and dinner.' }] },
   { spec: { name: 'Metro Water Distribution', type: 'DISTRIBUTOR', owner: 'Farah Khan', email: mail('distributor'), phone: '9000010003', gstin: '33AAECM9012L1Z8', description: 'Regional distributor for shops, canteens and hotels.', areas: ['600017', '600020'] },
     products: [{ name: 'Metro 1 litre case', brand: 'Metro', category: 'bulk-water', type: 'WATER_BOTTLE', sku: 'MET-CASE-1L', variant: 'Case of 12', mrp: '220', price: '195', wholesale: '140', volumeMl: 1000, packSize: 12, stock: 200, art: 'case', description: 'Twelve one litre bottles for canteens and shops.' }] },
   { spec: { name: 'Coastal Wholesale', type: 'WHOLESALER', owner: 'Joseph Mathew', email: mail('wholesaler'), phone: '9000010004', gstin: '33AAGCC3456M1Z1', description: 'Bulk packs for retailers and caterers.', areas: ['600041', '600090'] },
@@ -53,17 +54,21 @@ export async function seedDemo(app: INestApplicationContext, base: string, passw
   const w = new World(base, admin, password);
   const step = async <T>(name: string, fn: () => Promise<T>): Promise<T> => { const t = Date.now(); const r = await fn(); console.log(`  ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); return r; };
 
+  const photo = async (owner: Actor, productId: string, p: P): Promise<void> => {
+    const file = join(ART, `${p.art}.webp`); if (!p.art || !existsSync(file)) return;
+    const f = await owner.upload('PRODUCT_IMAGE', readFileSync(file), `${p.art}.webp`); await owner.post(`products/${productId}/images`, { fileId: f.id, altText: p.name });
+  };
   const staff = await step('platform team', async () => { const out: Record<string, Actor> = {}; for (const [name, code, role, phone] of PLATFORM) out[code] = await w.platformUser(name, mail(code), phone, role); return out; });
   const shops = await step('seven businesses with products', async () => {
     const out: Record<string, { owner: Actor; products: Product[] }> = {};
     await Promise.all(BUSINESSES.map(async ({ spec, products }) => {
       const b = await w.business(spec, products);
-      for (const [i, p] of products.entries()) if (p.art && existsSync(join(ART, `${p.art}.webp`))) { const f = await b.owner.upload('PRODUCT_IMAGE', readFileSync(join(ART, `${p.art}.webp`)), `${p.art}.webp`); await b.owner.post(`products/${b.products[i].id}/images`, { fileId: f.id, altText: p.name }); }
+      for (const [i, p] of products.entries()) await photo(b.owner, b.products[i].id, p);
       out[spec.type] = b;
     }));
     return out;
   });
-  const { MANUFACTURER: maker, WATER_COMPANY: water, DISTRIBUTOR: metro, SMALL_SELLER: ravi, RO_SERVICE_PROVIDER: ro, RETAILER: adyar } = shops;
+  const { MANUFACTURER: maker, WATER_COMPANY: water, DISTRIBUTOR: metro, WHOLESALER: coastal, SMALL_SELLER: ravi, RO_SERVICE_PROVIDER: ro, RETAILER: adyar } = shops;
 
   await step('businesses waiting for review', async () => {
     const pending = await w.startRegistration({ name: 'Cauvery Fresh Water', type: 'WATER_COMPANY', owner: 'Nandini Das', email: mail('pending'), phone: '9000010008', gstin: '33AAKCC4567R1Z3', description: 'New plant in Kanchipuram.' });
@@ -190,10 +195,15 @@ export async function seedDemo(app: INestApplicationContext, base: string, passw
     await staff.finance.post('payout-reconciliation/runs', {});
   });
 
+  if (process.env.SEED_DEMO_SIZE !== 'small') await seedVolume({ w, mail, pins: PINS, photo, people, shops: { maker, water, metro, coastal, adyar, ravi, ro } }, step);
+
+  // Messages of the demo work are handled now, so that nobody is greeted by all of them at once.
+  await step('messages', () => worker.drain(100_000));
+
   // Charts need a past: spread the finished demo orders over the last four weeks.
   await step('history', () => system(async () => {
-    await db.$executeRaw`WITH n AS (SELECT id, row_number() OVER (ORDER BY created_at DESC) AS i FROM orders WHERE status IN ('COMPLETED')) UPDATE orders o SET created_at = o.created_at - (n.i * 3 - 2) * interval '1 day' FROM n WHERE n.id = o.id`;
-    await db.$executeRaw`UPDATE vendor_orders v SET created_at = o.created_at FROM orders o WHERE o.id = v.order_id AND o.status IN ('COMPLETED')`;
+    await db.$executeRaw`WITH n AS (SELECT id, row_number() OVER (ORDER BY created_at DESC) AS i FROM orders WHERE status IN ('COMPLETED')) UPDATE orders o SET created_at = o.created_at - ((n.i * 3 - 2) % 28) * interval '1 day' FROM n WHERE n.id = o.id`;
+    await db.$executeRaw`UPDATE vendor_orders v SET delivered_at = v.delivered_at - (v.created_at - o.created_at), created_at = o.created_at FROM orders o WHERE o.id = v.order_id AND o.status IN ('COMPLETED')`;
   }));
   console.log(`Demo data is ready. Every account ends with @aquaflow.example and uses SEED_DEMO_PASSWORD.`);
 }
