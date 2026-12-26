@@ -1,6 +1,7 @@
 import { Client } from 'pg';
 import { io } from 'socket.io-client';
 import { asSystem, runWith } from '../src/core/context';
+import { env } from '../src/core/env';
 import { Actor } from '../src/seed/client';
 import { bottle, business, customer, fails, Harness, PASSWORD, start, unique } from './harness';
 
@@ -46,6 +47,16 @@ describe('Tenant isolation', () => {
     expect((await fetch(local.replace(/signature=\w{4}/, 'signature=0000'))).status).toBeGreaterThanOrEqual(400);
     await fails(b.owner.post('vendor-registration/documents', { docType: 'PAN', fileId: f.id }), 'FILE_NOT_FOUND');
     await fails(a.owner.upload('KYC', Buffer.from('<script>alert(1)</script>'), 'pan.pdf'), 'FILE_TYPE');
+  });
+  it('keeps files in the database when the host has no disk, behind the same signed links', async () => {
+    const before = env().STORAGE_DRIVER; env().STORAGE_DRIVER = 'database';
+    try {
+      const pdf = Buffer.from('%PDF-1.4\nstored in a table\n%%EOF'); const f = await a.owner.upload('KYC', pdf, 'pan.pdf');
+      await fails(b.owner.get(`files/${f.id}/url`), 404);
+      const link = (await a.owner.get(`files/${f.id}/url`)).url.replace(/^https?:\/\/[^/]+/, h.base);
+      expect(Buffer.from(await (await fetch(link)).arrayBuffer()).equals(pdf)).toBe(true);
+      expect((await fetch(link.replace(/signature=\w{4}/, 'signature=0000'))).status).toBe(403);
+    } finally { env().STORAGE_DRIVER = before; }
   });
   it('fails closed in the data layer, and lifts scoping only inside asSystem', async () => {
     const count = (mode: any, tenantId?: string) => runWith({ mode, tenantId, userId: 'x' }, async () => h.db.product.count());

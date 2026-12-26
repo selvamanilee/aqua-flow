@@ -59,7 +59,7 @@ export const tenancy = Prisma.defineExtension({
 });
 
 export function createDb(url = env().DATABASE_URL, max = env().DATABASE_POOL_MAX): Db {
-  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, max, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000 }) });
+  const client = new PrismaClient({ adapter: new PrismaPg({ connectionString: url, max, connectionTimeoutMillis: 10_000, idleTimeoutMillis: env().SERVERLESS ? 5_000 : 30_000 }) });
   return client.$extends(tenancy) as unknown as Db;
 }
 

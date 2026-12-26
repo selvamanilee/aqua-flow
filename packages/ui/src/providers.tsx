@@ -26,6 +26,8 @@ function Realtime(): null {
   const user = session?.user.id;
   useEffect(() => {
     forgetEverything(); if (status !== 'ready' || !user) return;
+    // A host without standing connections: look again regularly, but only while somebody is looking.
+    if (process.env.NEXT_PUBLIC_REALTIME_URL === 'off') { const look = setInterval(() => { if (document.visibilityState === 'visible') invalidate('/'); }, 45_000); return () => clearInterval(look); }
     const socket = io(process.env.NEXT_PUBLIC_REALTIME_URL ?? 'http://localhost:4000', { path: '/ws', transports: ['websocket'], auth: (cb) => cb({ token: client.getAccessToken() }), reconnectionDelayMax: 30_000 });
     let timer: ReturnType<typeof setTimeout> | undefined; let before = false;
     socket.onAny((event: string, data: any) => {

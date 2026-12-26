@@ -36,6 +36,7 @@
 | [Development with Podman](deployment/podman-development.md) | Local setup in minutes |
 | [Environment variables](deployment/environment-variables.md) | Every setting |
 | [Vercel](deployment/vercel.md) | The five web apps in one repository |
+| [Demo on Vercel](deployment/vercel-demo.md) | Web apps, API and database without a server of your own |
 | [Backend](deployment/backend.md) | API container, health, shutdown |
 | [Worker](deployment/worker.md) | Running and scaling background work |
 | [Managed PostgreSQL](deployment/managed-postgresql.md) | Requirements, pooling, roles |

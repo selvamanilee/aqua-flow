@@ -118,6 +118,21 @@ export class WorkerService implements BeforeApplicationShutdown {
     ]);
     if (error) this.log[dead ? 'error' : 'warn'](`Job ${job.type} attempt ${job.attempts}/${job.maxAttempts} failed: ${error}`);
   }
+  private catchingUp: Promise<void> | null = null;
+  private again = false;
+  /** Without a standing worker: called after requests. Calls that arrive while it runs share one more round. */
+  catchUp(): Promise<void> {
+    if (this.catchingUp) { this.again = true; return this.catchingUp; }
+    return (this.catchingUp = (async () => {
+      try {
+        do {
+          this.again = false;
+          if (Date.now() - (this.lastTickAt?.getTime() ?? 0) > 60_000) { this.lastTickAt = new Date(); await this.schedule(); }
+          await this.drain();
+        } while (this.again);
+      } catch (error) { this.log.error(`Catching up: ${error}`); } finally { this.catchingUp = null; }
+    })());
+  }
   /** Runs everything that is due now. Used by tests and by the admin "run now" action. */
   async drain(max = 500): Promise<number> {
     let n = 0;

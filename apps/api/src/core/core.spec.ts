@@ -57,6 +57,8 @@ describe('Configuration', () => {
     expect(() => loadEnv({ ...safe, EXPOSE_DEV_CODES: 'true' })).toThrow('EXPOSE_DEV_CODES');
     expect(() => loadEnv({ ...safe, ALLOW_SANDBOX_PROVIDERS: 'true' })).toThrow('ALLOW_SANDBOX_PROVIDERS');
     expect(() => loadEnv({ ...safe, STORAGE_DRIVER: 'local' })).toThrow('STORAGE_DRIVER');
+    expect(() => loadEnv({ ...safe, STORAGE_DRIVER: 'database' })).toThrow('STORAGE_DRIVER');
+    expect(() => loadEnv({ ...safe, SERVERLESS: 'true' })).toThrow('SERVERLESS');
     expect(() => loadEnv({ ...safe, WEB_PROXY_KEY: '' })).toThrow('WEB_PROXY_KEY');
     expect(() => loadEnv({ ...safe, WEB_PROXY_KEY: `${'n'.repeat(32)},short` })).toThrow('32 characters');
   });

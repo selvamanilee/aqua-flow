@@ -558,6 +558,15 @@ model NumberSequence {
   @@map("number_sequences")
 }
 
+/// Bytes of uploaded files when STORAGE_DRIVER=database (demos on hosts without a disk). StoredFile decides who may read them.
+model FileContent {
+  key       String   @id
+  body      Bytes
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("file_contents")
+}
+
 model StoredFile {
   id         String         @id @default(uuid()) @db.Uuid
   tenantId   String?        @map("tenant_id") @db.Uuid

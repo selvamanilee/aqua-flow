@@ -147,3 +147,14 @@ describe('Operations', () => {
     expect(seen.status).toBe('WAITING_CUSTOMER');
   });
 });
+
+describe('Without a standing worker', () => {
+  it('runs everything that is due after a request, also what arrives in the meantime', async () => {
+    const jobs = h.app.get(JobService); const seen: string[] = [];
+    jobs.register('test.first', async () => { seen.push('first'); await jobs.enqueue(h.db, 'test.second'); void h.worker.catchUp(); }); jobs.register('test.second', async () => { seen.push('second'); });
+    await h.system(() => jobs.enqueue(h.db, 'test.first'));
+    await Promise.all([h.worker.catchUp(), h.worker.catchUp()]);
+    expect(seen).toEqual(['first', 'second']);
+    expect(Date.now() - h.worker.lastTickAt!.getTime()).toBeLessThan(60_000);
+  });
+});

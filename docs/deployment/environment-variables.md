@@ -30,7 +30,7 @@ Both processes get the same values.
 | `WEB_PROXY_KEY` | **required**, secret | At least 32 characters: `openssl rand -hex 32`. The same value in the API and in all web apps, which use it to [pass on the address of their visitors](vercel.md#how-a-request-reaches-the-api). To change it: set `new,old` in the API, then the new one in the web apps, then only the new one in the API |
 | `RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE` | 300, 30 | Per address of the visitor, and per instance |
 | `CACHE_MAX_ENTRIES`, `CACHE_TTL_SECONDS`, `CACHE_STALE_SECONDS` | 5000, 300, 600 | [Server cache](../cache/server-cache.md) |
-| `STORAGE_DRIVER` | `s3`, **required** | Local files are refused in production |
+| `STORAGE_DRIVER` | `s3`, **required** | `local` and `database` are refused in production |
 | `OBJECT_STORAGE_ENDPOINT`, `_REGION`, `_BUCKET` | **required** | From the provider |
 | `OBJECT_STORAGE_ACCESS_KEY`, `_SECRET_KEY` | **required**, secret | Read and write for this bucket only |
 | `OBJECT_STORAGE_PUBLIC_ENDPOINT` | if different | Address for browsers |
@@ -43,6 +43,7 @@ Both processes get the same values.
 | `SETTLEMENT_HOLD_DAYS`, `DEFAULT_COMMISSION_RATE`, `PAYMENT_EXPIRY_MINUTES` | 2, 10, 30 | Business defaults |
 | `WORKER_CONCURRENCY`, `WORKER_POLL_MS`, `WORKER_HEALTH_PORT` | 4, 5000, 4001 | [Worker](worker.md) |
 | `RUN_WORKER_IN_API` | `false` | `true` runs jobs inside the API |
+| `SERVERLESS` | `false` | `true` for a [demo on Vercel](vercel-demo.md). Refused in production |
 | `METRICS_TOKEN` | recommended, secret | At least 16 characters. Without it `/metrics` is closed |
 | `EXPOSE_API_DOCS` | `false` | `/api/docs` |
 | `AUDIT_RETENTION_DAYS` | 2555 | At least 365 |
@@ -55,7 +56,7 @@ Both processes get the same values.
 | --- | --- | --- | --- |
 | `API_ORIGIN` | all | no, but server only | Where `/api/v1` is forwarded to. A production build stops without it |
 | `WEB_PROXY_KEY` | all | **yes** | The same value as in the API. Without it, a production site answers 503 for everything that needs the API |
-| `NEXT_PUBLIC_REALTIME_URL` | all | no | `https://api.example.com` |
+| `NEXT_PUBLIC_REALTIME_URL` | all | no | `https://api.example.com`. `off` when the host has no standing connections: pages then look again every 45 seconds |
 | `NEXT_PUBLIC_FILES_ORIGIN` | all | no | Origin of the object storage, allowed for images |
 | `NEXT_PUBLIC_SITE_URL` | customer | no | Own address, for search engines |
 | `NEXT_PUBLIC_VENDOR_URL`, `NEXT_PUBLIC_SERVICE_URL`, `NEXT_PUBLIC_DISTRIBUTION_URL` | customer | no | Links for businesses |

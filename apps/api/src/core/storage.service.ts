@@ -4,8 +4,9 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { hmac, safeEqual } from './crypto';
+import { Db } from './db';
 import { env } from './env';
-import { forbidden } from './errors';
+import { forbidden, notFound } from './errors';
 
 const URL_TTL_SECONDS = 300;
 /** The type is decided by the bytes, never by the name or the header the client sent. SVG and HTML are refused (stored XSS). */
@@ -22,6 +23,7 @@ const connect = (endpoint?: string): S3Client => new S3Client({ region: env().OB
 
 @Injectable()
 export class StorageService {
+  constructor(private readonly db: Db) {}
   private readonly s3 = env().STORAGE_DRIVER === 's3' ? connect(env().OBJECT_STORAGE_ENDPOINT) : null;
   /** Signs links only and never opens a connection: the host is part of the signature, so it must be the one the browser uses. */
   private readonly signer = this.s3 && env().OBJECT_STORAGE_PUBLIC_ENDPOINT ? connect(env().OBJECT_STORAGE_PUBLIC_ENDPOINT) : this.s3;
@@ -34,6 +36,7 @@ export class StorageService {
   }
   async put(key: string, body: Buffer, mimeType: string): Promise<void> {
     if (this.s3) { await this.s3.send(new PutObjectCommand({ Bucket: env().OBJECT_STORAGE_BUCKET, Key: key, Body: body, ContentType: mimeType })); return; }
+    if (env().STORAGE_DRIVER === 'database') { await this.db.fileContent.create({ data: { key, body: new Uint8Array(body) } }); return; }
     await mkdir(dirname(this.path(key)), { recursive: true });
     await writeFile(this.path(key), body);
   }
@@ -44,6 +47,9 @@ export class StorageService {
   }
   async readSigned(key: string, expires: number, signature: string): Promise<Buffer> {
     if (this.s3 || !safeEqual(signature, hmac(`${key}:${expires}`)) || expires * 1000 < Date.now()) throw forbidden('This link has expired');
-    return readFile(this.path(key));
+    if (env().STORAGE_DRIVER !== 'database') return readFile(this.path(key));
+    const file = await this.db.fileContent.findUnique({ where: { key } });
+    if (!file) throw notFound('File');
+    return Buffer.from(file.body);
   }
 }

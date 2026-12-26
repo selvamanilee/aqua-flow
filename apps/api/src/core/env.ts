@@ -31,7 +31,7 @@ const schema = z.object({
   CACHE_MAX_ENTRIES: z.coerce.number().default(5000),
   CACHE_TTL_SECONDS: z.coerce.number().default(300),
   CACHE_STALE_SECONDS: z.coerce.number().default(600),
-  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  STORAGE_DRIVER: z.enum(['local', 's3', 'database']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('.storage'),
   OBJECT_STORAGE_ENDPOINT: z.string().optional(),
   /** Where browsers reach the storage, when that differs from the address the API uses (for example inside a container network). */
@@ -58,6 +58,8 @@ const schema = z.object({
   WORKER_CONCURRENCY: z.coerce.number().default(4),
   WORKER_POLL_MS: z.coerce.number().default(5000),
   RUN_WORKER_IN_API: flag,
+  /** For hosts that run the API only while it answers (Vercel): no standing connections, jobs run after each request. For demos. */
+  SERVERLESS: flag,
   WORKER_HEALTH_PORT: z.coerce.number().default(4001),
   METRICS_TOKEN: z.string().min(16).optional(),
   EXPOSE_API_DOCS: flag,
@@ -79,7 +81,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (!env.ALLOW_SANDBOX_PROVIDERS && (env.PAYMENT_PROVIDER === 'sandbox' || env.PAYOUT_PROVIDER === 'sandbox')) problems.push('sandbox payment and payout providers are not allowed (set ALLOW_SANDBOX_PROVIDERS=true only for a demo)');
     if (env.APP_ENV === 'production' && env.ALLOW_SANDBOX_PROVIDERS) problems.push('ALLOW_SANDBOX_PROVIDERS is not allowed when APP_ENV=production');
     if (env.APP_ENV === 'production' && !env.WEB_PROXY_KEY.length) problems.push('WEB_PROXY_KEY must be set, here and in the web apps (without it all visitors share one rate limit)');
-    if (env.STORAGE_DRIVER === 'local' && env.APP_ENV === 'production') problems.push('STORAGE_DRIVER must be s3 (container disks are not durable)');
+    if (env.STORAGE_DRIVER !== 's3' && env.APP_ENV === 'production') problems.push('STORAGE_DRIVER must be s3 (container disks are not durable, and files in the database are meant for demos)');
+    if (env.SERVERLESS && env.APP_ENV === 'production') problems.push('SERVERLESS is meant for demos: it has no live updates and no steady worker');
   }
   if (env.STORAGE_DRIVER === 's3' && (!env.OBJECT_STORAGE_ACCESS_KEY || !env.OBJECT_STORAGE_SECRET_KEY)) problems.push('OBJECT_STORAGE_ACCESS_KEY and OBJECT_STORAGE_SECRET_KEY are required for s3 storage');
   if ((env.PAYMENT_PROVIDER === 'razorpay' || env.PAYOUT_PROVIDER === 'razorpayx') && (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET)) problems.push('RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are required');

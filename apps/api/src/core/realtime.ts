@@ -48,7 +48,7 @@ export class PgBus implements OnApplicationBootstrap, OnApplicationShutdown {
   static async publish(tx: Tx | Db, room: string, event: string, data: object): Promise<void> {
     await tx.$executeRaw`SELECT pg_notify('aquaflow_realtime', ${JSON.stringify({ room, event, data })})`;
   }
-  async onApplicationBootstrap(): Promise<void> { await this.connect(); }
+  async onApplicationBootstrap(): Promise<void> { if (!env().SERVERLESS) await this.connect(); }
   async onApplicationShutdown(): Promise<void> { this.stopped = true; await this.client?.end().catch(() => undefined); }
 
   private async connect(): Promise<void> {

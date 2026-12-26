@@ -1,6 +1,6 @@
 # Vercel: five web apps from one repository
 
-Each web app is its own Vercel project with its own address, settings and rollback. The API, the worker and the database do **not** run on Vercel; see [Backend](backend.md).
+Each web app is its own Vercel project with its own address, settings and rollback. For real business, the API, the worker and the database do **not** run on Vercel; see [Backend](backend.md). For a demo they can: [Demo on Vercel](vercel-demo.md).
 
 | Project | Root directory | Address (example) |
 | --- | --- | --- |

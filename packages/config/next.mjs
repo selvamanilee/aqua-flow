@@ -18,7 +18,7 @@ export function webConfig({ port, extraHeaders = [] } = {}) {
   const dev = process.env.NODE_ENV !== 'production';
   const csp = [
     "default-src 'self'", `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''} https://checkout.razorpay.com`, "style-src 'self' 'unsafe-inline'", "font-src 'self'",
-    `img-src 'self' data: blob: https://*.razorpay.com ${files.join(' ')}`, `connect-src 'self' ${realtime} ${realtime.replace(/^http/, 'ws')} https://*.razorpay.com`,
+    `img-src 'self' data: blob: https://*.razorpay.com ${files.join(' ')}`, `connect-src 'self' ${realtime === 'off' ? '' : `${realtime} ${realtime.replace(/^http/, 'ws')} `}https://*.razorpay.com`,
     'frame-src https://api.razorpay.com https://checkout.razorpay.com', "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
   ].join('; ');
   return {
